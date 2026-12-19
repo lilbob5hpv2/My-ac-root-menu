@@ -357,24 +357,52 @@ function spawnMob(mobName, position, rotation = identityQuaternion) {
 
     _mobSpawnOrigXYZ = null;
 
+    // newest dump: SpawnMobAsyncInternal(MobID, Vector3, Quaternion, OnBeforeSpawned, NetworkObjectSpawnDelegate, string, NetworkObject mobPrefab) — 7 args
+    try {
+        let mobPrefab: any = NULL;
+        try {
+            const p = prefabGenerator.method("GetMobPrefab", 1).invoke(mobId);
+            if (p && !p.isNull?.()) mobPrefab = p;
+        } catch(_) {}
+        prefabGenerator.method("SpawnMobAsyncInternal", 7).overload(
+            "AnimalCompany.MobID",
+            "UnityEngine.Vector3",
+            "UnityEngine.Quaternion",
+            "OnBeforeSpawned",
+            "Fusion.NetworkObjectSpawnDelegate",
+            "System.String",
+            "Fusion.NetworkObject"
+        ).invoke(
+            mobId,
+            position,
+            rotation,
+            getBeforeMobSpawnDelegate(),
+            NULL,
+            Il2Cpp.string("mod"),
+            mobPrefab
+        );
+        return true;
+    } catch(_) {}
 
-    prefabGenerator.method("SpawnMobAsyncInternal", 6).overload(
-        "AnimalCompany.MobID",
-        "UnityEngine.Vector3",
-        "UnityEngine.Quaternion",
-        "OnBeforeSpawned",
-        "Fusion.NetworkObjectSpawnDelegate",
-        "System.String"
-    ).invoke(
-        mobId,
-        position,
-        rotation,
-        getBeforeMobSpawnDelegate(),
-        NULL,
-        Il2Cpp.string("mod")
-    );
-
-    return true;
+    try {
+        prefabGenerator.method("SpawnMobAsyncInternal", 6).overload(
+            "AnimalCompany.MobID",
+            "UnityEngine.Vector3",
+            "UnityEngine.Quaternion",
+            "OnBeforeSpawned",
+            "Fusion.NetworkObjectSpawnDelegate",
+            "System.String"
+        ).invoke(
+            mobId,
+            position,
+            rotation,
+            getBeforeMobSpawnDelegate(),
+            NULL,
+            Il2Cpp.string("mod")
+        );
+        return true;
+    } catch(_) {}
+    return false;
 }
 
 function getMobIdValue(mobName: string): any {
@@ -22931,15 +22959,45 @@ new ButtonInfo({
                 { name: "Shadow",              id: 37 },
                 { name: "Heart",               id: 38 },
                 { name: "Slimey",              id: 39 },
-                { name: "YinWorm",             id: 40 },
-                { name: "YangWorm",            id: 41 },
-                { name: "ShadowBoss",          id: 42 },
-                { name: "BigShark",            id: 43 },
-                { name: "EdenZombie",          id: 44 },
-                { name: "Skinwalker",          id: 45 },
+                { name: "ShadowBoss",          id: 40 },
+                { name: "BigShark",            id: 41 },
+                { name: "EdenZombie",          id: 42 },
+                { name: "Skinwalker",          id: 43 },
+                { name: "YinWorm",             id: 44 },
+                { name: "YangWorm",            id: 45 },
                 { name: "ArmstrongSpace",      id: 46 },
                 { name: "Smiley",              id: 47 },
-                { name: "SmileyMad",           id: 48 }
+                { name: "MurderRabbit",        id: 48 },
+                { name: "MurderBunny",         id: 49 },
+                { name: "DeltaUFO",            id: 50 },
+                { name: "BetaUFO",             id: 51 },
+                { name: "AlphaUFO",            id: 52 },
+                { name: "GlitchedGorilla",     id: 53 },
+                { name: "NervousNellie",       id: 54 },
+                { name: "TeleBoy",             id: 55 },
+                { name: "Stalker",             id: 56 },
+                { name: "BallDrone",           id: 57 },
+                { name: "GreyZombie",          id: 58 },
+                { name: "GunTurret",           id: 59 },
+                { name: "Rat",                 id: 60 },
+                { name: "ForemanDeadeyeBoss",  id: 61 },
+                { name: "ForemanFlamethrowerBoss", id: 62 },
+                { name: "ForemanDetonatorBoss", id: 63 },
+                { name: "ForemanUltimateBoss", id: 64 },
+                { name: "GunBlob",             id: 65 },
+                { name: "BloodMoonZombie",     id: 66 },
+                { name: "GraveyardZombie",     id: 67 },
+                { name: "LobbyWaveZombie",     id: 68 },
+                { name: "MomBossZombie",       id: 69 },
+                { name: "Farmer",              id: 70 },
+                { name: "LurkinTiger",         id: 71 },
+                { name: "TerrorDactyl",        id: 72 },
+                { name: "SnowmanBoss",         id: 73 },
+                { name: "SnowmanPiece",        id: 74 },
+                { name: "BombCart",            id: 75 },
+                { name: "Scarecrow",           id: 76 },
+                { name: "CentipedeHatchling",  id: 77 },
+                { name: "MallCentipede",       id: 78 }
             ];
 
             
