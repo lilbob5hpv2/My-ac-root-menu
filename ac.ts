@@ -1775,35 +1775,76 @@ function getItemSpawnSourceDefault(): any {
     return itemSpawnSourceDefault;
 }
 
-function spawnItemAsync(itemID: string, pos: any, rot: any = null): void {
+// One spawn path for every mod in the menu: resolve the prefab with
+// GetItemPrefab, spawn it through the typed SpawnItem overload, and fall back
+// down the overloads (prefab first, then the string form, sync then async).
+// The old one only tried SpawnItemAsync with a wrong delegate type, so nothing
+// ever spawned.
+let spawnFailWarned: { [k: string]: number } = {};
+function spawnItemAsync(itemID: string, pos: any, rot: any = null): any {
     try {
         // every mod spawn opens a short look window so the GBO hook can dress the new item
         spawnLookWindowUntil = frameCount + 60;
         ensureSpawnLookHook();
-        const spawnPos = pos || Vector3.field("zeroVector").value;
-        const spawnRot = rot || identityQuaternion;
-        const source = getItemSpawnSourceDefault();
+    } catch (_) {}
+    const spawnPos = pos || Vector3.field("zeroVector").value;
+    const spawnRot = rot || identityQuaternion;
+    if (!PrefabGen) { console.error("[Spawn Failed] PrefabGenerator missing"); return null; }
 
-        PrefabGen
-            .method("SpawnItemAsync", 5)
-            .overload(
-                "System.String",
-                "UnityEngine.Vector3",
-                "UnityEngine.Quaternion",
-                "Fusion.NetworkObjectSpawnDelegate",
-                "AnimalCompany.ItemSpawnSource"
-            )
-            .invoke(
-                Il2Cpp.string(itemID),
-                spawnPos,
-                spawnRot,
-                NULL,
-                source
-            );
+    const id = String(itemID || "");
+    const bare = id.replace(/^item_prefab\//, "");
+    const names = bare.indexOf("item_") === 0
+        ? [bare, "item_prefab/" + bare]
+        : [bare, "item_" + bare, "item_prefab/" + bare];
+    const source = getItemSpawnSourceDefault();
+    const del = getSpawnNullDelegate();
+    const errors: string[] = [];
 
-    } catch (e) {
-        console.error("[Spawn Failed]", e);
+    for (const n of names) {
+        let prefab: any = null;
+        try {
+            const p = PrefabGen.method("GetItemPrefab", 1).invoke(Il2Cpp.string(n));
+            if (p && !p.isNull?.()) prefab = p;
+        } catch (e) { errors.push("GetItemPrefab(" + n + "): " + e); }
+
+        if (prefab) {
+            try {
+                const r = PrefabGen.method("SpawnItem", 5)
+                    .overload("AnimalCompany.GrabbableItemPrefab", "UnityEngine.Vector3", "UnityEngine.Quaternion", "Fusion.NetworkRunner.OnBeforeSpawned", "AnimalCompany.ItemSpawnSource")
+                    .invoke(prefab, spawnPos, spawnRot, del, source);
+                if (r && !r.isNull?.()) return r;
+            } catch (e) { errors.push("SpawnItem(prefab,5): " + e); }
+            try {
+                const r = PrefabGen.method("SpawnItem", 4).invoke(prefab, spawnPos, spawnRot, del);
+                if (r && !r.isNull?.()) return r;
+            } catch (e) { errors.push("SpawnItem(prefab,4): " + e); }
+        }
+        try {
+            const r = PrefabGen.method("SpawnItem", 5)
+                .overload("System.String", "UnityEngine.Vector3", "UnityEngine.Quaternion", "Fusion.NetworkRunner.OnBeforeSpawned", "AnimalCompany.ItemSpawnSource")
+                .invoke(Il2Cpp.string(n), spawnPos, spawnRot, del, source);
+            if (r && !r.isNull?.()) return r;
+        } catch (e) { errors.push("SpawnItem(str,5): " + e); }
+        try {
+            const r = PrefabGen.method("SpawnItem", 4).invoke(Il2Cpp.string(n), spawnPos, spawnRot, del);
+            if (r && !r.isNull?.()) return r;
+        } catch (e) { errors.push("SpawnItem(str,4): " + e); }
     }
+    // last resort: the async string overload
+    try {
+        const r = PrefabGen.method("SpawnItemAsync", 5)
+            .overload("System.String", "UnityEngine.Vector3", "UnityEngine.Quaternion", "Fusion.NetworkObjectSpawnDelegate", "AnimalCompany.ItemSpawnSource")
+            .invoke(Il2Cpp.string(bare), spawnPos, spawnRot, del, source);
+        if (r && !r.isNull?.()) return r;
+    } catch (e) { errors.push("SpawnItemAsync: " + e); }
+
+    const msg = errors.length ? errors.join(" | ") : "GetItemPrefab returned nothing for " + id;
+    console.error("[Spawn Failed] " + id + ": " + msg);
+    if (!spawnFailWarned[id] || time - spawnFailWarned[id] > 3) {
+        spawnFailWarned[id] = time;
+        try { sendNotification("Spawn failed: " + id + " - " + String(msg).slice(0, 90), false, 6); } catch (_) {}
+    }
+    return null;
 }
 
 function spawnItem(itemID: string, pos: any = null, hue: number | null = null, sat: number | null = null, scale: number | null = null) {
@@ -10492,18 +10533,16 @@ new ButtonInfo({
               method: () => {
                 const handTransform = safeField(getInstance(), "rightHandTransform");
                 if (!handTransform || handTransform.isNull?.()) return;
-                if(rightSecondary && rightGrab){
-                        PrefabGen.method("SpawnItem", 4).invoke(
-                        Il2Cpp.string("" + itemIDs[itemIndex]),
-                        //Il2Cpp.string("GiantRockObject"),
+                if (rightGrab) {
+                    spawnItemAsync(
+                        itemIDs[itemIndex],
                         handTransform.method("get_position").invoke(),
-                        handTransform.method("get_rotation").invoke(),
-                        NULL
-                    )
+                        handTransform.method("get_rotation").invoke()
+                    );
                 }
               },
               isTogglable: true,
-              toolTip: "Lets you spawn items in your right hand."
+              toolTip: "Hold right grip to spawn the selected item in your right hand."
             }),
             new ButtonInfo({
               buttonText: "Spawn Item 4x4",
@@ -10523,7 +10562,6 @@ new ButtonInfo({
               method: () => {
                 const handTransform = safeField(getInstance(), "rightHandTransform");
                 if (!handTransform || handTransform.isNull?.()) return;
-                const prefabName = Il2Cpp.string(itemIDs[itemIndex]);
                 const basePos = handTransform.method("get_position").invoke();
                 const rot = identityQuaternion;
                 const spacing = 0.5;
@@ -10565,7 +10603,7 @@ new ButtonInfo({
                     }
                 }
             
-                if (rightGrab && rightPrimary && !perviousSpawnKey) {
+                if (rightGrab && !perviousSpawnKey) {
                     for (let i = 0; i < 4; i++) {
                         for (let j = 0; j < 4; j++) {
                             const offset = Vector3.method("op_Addition").invoke(
@@ -10579,15 +10617,15 @@ new ButtonInfo({
                                 )
                             );
                         
-                            PrefabGen.method("SpawnItem", 4).invoke(prefabName, offset, rot, NULL);
+                            spawnItemAsync(itemIDs[itemIndex], offset, rot);
                         }
                     }
                 }
             
-                perviousSpawnKey = rightPrimary;
+                perviousSpawnKey = rightGrab;
               },
               isTogglable: true,
-              toolTip: "Lets you spawn items in your right hand."
+              toolTip: "Hold right grip to spawn the 4x4 grid in your right hand."
             }),
             new ButtonInfo({
               buttonText: "Spawn Item 4x4 (ABOVE HEAD)",
@@ -10605,7 +10643,6 @@ new ButtonInfo({
                     }
                 },
               method: () => {
-                const prefabName = Il2Cpp.string(itemIDs[itemIndex]);
                 const headPos = getTransform(safeField(getInstance(), "headCollider")).method("get_position").invoke(); // top of head
                 const rot = identityQuaternion;
                 const spacing = 0.5;
@@ -10649,7 +10686,7 @@ new ButtonInfo({
                 }
             
                 // spawn actual prefabs if right trigger pressed
-                if (rightGrab && rightPrimary && !perviousSpawnKey) {
+                if (rightGrab && !perviousSpawnKey) {
                     for (let i = 0; i < 4; i++) {
                         for (let j = 0; j < 4; j++) {
                             const offset = Vector3.method("op_Addition").invoke(
@@ -10663,15 +10700,15 @@ new ButtonInfo({
                                 )
                             );
                         
-                            PrefabGen.method("SpawnItem", 4).invoke(prefabName, offset, rot, NULL);
+                            spawnItemAsync(itemIDs[itemIndex], offset, rot);
                         }
                     }
                 }
             
-                perviousSpawnKey = rightPrimary;
+                perviousSpawnKey = rightGrab;
               },
               isTogglable: true,
-              toolTip: "Lets you spawn items in your right hand."
+              toolTip: "Hold right grip to spawn the 4x4 grid above your head."
             }),
 new ButtonInfo({
 	buttonText: "Spawn Items Gun",
