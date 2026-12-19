@@ -11880,7 +11880,7 @@ new ButtonInfo({
       }),
       new ButtonInfo({
         buttonText: "Force Join Any Code",
-        method: () => {
+        enableMethod: () => {
             forceJoinAnyCodeEnabled = true;
             installForceJoinHooks();
             sendNotification("Force Join ON — type any code on the room PC", false);
