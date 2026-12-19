@@ -11,5 +11,5 @@
     "noImplicitAny": false,
     "allowJs": false
   },
-  "files": ["frida-globals.d.ts", "ac.ts"]
+  "files": ["frida-globals.d.ts", "444Remake.ts"]
 }
