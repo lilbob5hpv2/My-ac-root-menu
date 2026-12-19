@@ -427,6 +427,10 @@ let sbActiveDir = SB_DIR;
 // ── Menu open/close is a toggle (press once = open, again = close) ─────────
 let menuToggleOpen = false;
 let prevMenuToggleKey = false;
+// cache guards for the "don't collide with the menu" pass
+let menuObstaclesStripped: any = null;
+let menuIgnoreAt = 0;
+let menuObstacleWarned = false;
 
 // ── Duplicate Own Rig state ──────────────────────────────────────────────────
 const DUPE_RIG_RECORD_SECS  = 5;         // seconds to keep in the ring buffer
@@ -3519,7 +3523,10 @@ function stopGhostFollowing() {
         pos = zeroVector,
         size = oneVector
     ) {
-        const title = addComponent(createObject(zeroVector, identityQuaternion, oneVector, 3, [0, 0, 0, 0], getTransform(canvasObject)), Text);
+        const label = createObject(zeroVector, identityQuaternion, oneVector, 3, [0, 0, 0, 0], getTransform(canvasObject));
+        // the label cube is purely visual: drop its collider so it never blocks the player
+        try { Destroy(getComponent(label, BoxCollider)); } catch (_) {}
+        const title = addComponent(label, Text);
         title.method("set_text").invoke(Il2Cpp.string(text));
         title.method("set_font").invoke(arial);
         title.method("set_fontSize").invoke(1);
@@ -3613,6 +3620,77 @@ function stopGhostFollowing() {
             bodyT.method("set_position").invoke(Vector3.method("op_Addition", 2).invoke(p, move));
             try { const rb = getRigidbody(); if (rb && !rb.isNull()) rb.method("set_linearVelocity").invoke(Vector3.field("zeroVector").value); } catch (_) {}
         } catch (e) { console.error("[FlyStick]", e); }
+    }
+
+    // The menu rides on your hand, so any collider on it is a wall you fly into.
+    // Text labels are cube primitives with real BoxColliders — strip those, keep the
+    // '@'-named button triggers, and tell physics to ignore them as far as your body goes.
+    function stripMenuObstacles() {
+        if (!menu || menu.isNull?.()) return;
+        const clickables: any[] = [];
+        try {
+            const cols = menu.method("GetComponentsInChildren", 0).inflate(Collider).invoke();
+            if (!cols) return;
+            const count = cols.length;
+            for (let ci = 0; ci < count; ci++) {
+                let c: any = null;
+                try { c = cols.get(ci); } catch (_) { continue; }
+                if (!c || c.isNull?.()) continue;
+                let name = "";
+                try {
+                    name = normalizePlayerToken(
+                        c.method("get_gameObject").invoke().method("get_name").invoke()
+                    );
+                } catch (_) {}
+                if (name.indexOf("@") === 0) {
+                    try { c.method("set_isTrigger").invoke(true); } catch (_) {}
+                    clickables.push(c);
+                } else {
+                    try { Destroy(c); } catch (_) {}
+                }
+            }
+        } catch (e) {
+            if (!menuObstacleWarned) { console.error("[menu] strip obstacles:", e); menuObstacleWarned = true; }
+        }
+        if (!clickables.length) return;
+
+        const bodies: any[] = [];
+        for (const fieldName of ["bodyCollider", "headCollider"]) {
+            try {
+                const body = safeField(getInstance(), fieldName);
+                if (body && !body.isNull?.()) bodies.push(body);
+            } catch (_) {}
+        }
+        const gtp = getGTPlayer();
+        if (gtp && !gtp.isNull()) {
+            try {
+                const gtpBody = gtp.field("_playerCollider").value;
+                if (gtpBody && !gtpBody.isNull?.()) bodies.push(gtpBody);
+            } catch (_) {}
+        }
+        if (!bodies.length) return;
+
+        let ignore: any = null;
+        try { ignore = Physics.method("IgnoreCollision", 3); } catch (_) { return; }
+        for (const body of bodies) {
+            for (const c of clickables) {
+                try { ignore.invoke(body, c, true); } catch (_) {}
+            }
+        }
+    }
+
+    // Colliders created after the menu was built (a page rebuild) get the same treatment
+    // on the next frame, and the ignore pairs are renewed in case the game re-enables them.
+    function keepMenuWalkable() {
+        if (!menu || menu.isNull?.()) { menuObstaclesStripped = 0; return; }
+        if (menuObstaclesStripped !== menu.handle) {
+            stripMenuObstacles();
+            menuObstaclesStripped = menu.handle;
+            menuIgnoreAt = 0;
+        }
+        if (time < menuIgnoreAt) return;
+        menuIgnoreAt = time + 0.5;
+        stripMenuObstacles();
     }
 
     function sendNotification(NotificationText: string = "", requiresReload: boolean = true, clearTime: number = 5) {
@@ -3957,6 +4035,7 @@ function stopGhostFollowing() {
 		);
 
 		recenterMenu();
+		stripMenuObstacles();
 	}
 
     function renderReference() {
@@ -17671,6 +17750,7 @@ function updateGunClones() {
             if (reference == null) {
                 renderReference();
             }
+            keepMenuWalkable();
         }
 
         buttons.flat()
