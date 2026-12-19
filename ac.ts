@@ -10523,7 +10523,7 @@ new ButtonInfo({
               method: () => {
                 const handTransform = safeField(getInstance(), "rightHandTransform");
                 if (!handTransform || handTransform.isNull?.()) return;
-                const prefabName = Il2Cpp.string("item_" + itemIDs[itemIndex]);
+                const prefabName = Il2Cpp.string(itemIDs[itemIndex]);
                 const basePos = handTransform.method("get_position").invoke();
                 const rot = identityQuaternion;
                 const spacing = 0.5;
@@ -10605,7 +10605,7 @@ new ButtonInfo({
                     }
                 },
               method: () => {
-                const prefabName = Il2Cpp.string("item_" + itemIDs[itemIndex]);
+                const prefabName = Il2Cpp.string(itemIDs[itemIndex]);
                 const headPos = getTransform(safeField(getInstance(), "headCollider")).method("get_position").invoke(); // top of head
                 const rot = identityQuaternion;
                 const spacing = 0.5;
