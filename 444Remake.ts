@@ -1996,139 +1996,216 @@ let playerEspEntries = new Map<string, any>();
 
 let prefabIndex: number = 0;
 const prefabIDs: string[] = [
-    "InflatedBalloon",
-    "InflatedHeartBalloon",
-    "InflatedSmileyBalloon",
-    "ChristmasBox",
-    "ChristmasBoxManager",
-    "GrenadeProjectile",
-    "RPGRocket",
-    "RPGRocketEgg",
-    "RPGRocketShoe",
-    "RPGRocketSpear",
-    "item_randombox_base",
-    "remote_controller_receiver",
-    "RoboMonkeController",
-    "StickyAnchor",
-    "SpawnableZipline",
-    "Blackhole",
-    "Shipwheel",
-    "TeleportMachine",
-    "FourLeafQuest_FourLeafSpawner",
-    "EasterEgg_QuestSpawner",
-    "RadarPartSpawner",
-    "SimpleKeypadDoor",
-    "GiantController_GraveyardBoss_backup",
-    "MetaCameraControls",
-    "GrenadeProjectile",
-    "LaserMirror",
-    "TeleportMachine",
-    "mom_pillow",
-    "RiggedPlank",
-    "SharkScareTriggerObject",
-    "Uvula",
-    "BaitShopButton_Spawner",
-    "NetworkedLever_SecretLeft",
-    "CoreTeleporter",
-    "LaserSource",
-    "LaserSink",
-    "grababble_fish_paper_message",
-    "AutoDestroyItem_OilSplatter",
-    "AutoDestroyItem_Splash0",
-    "AutoDestroyItem_Splash1",
-    "AutoDestroyItem_Splash2",
-    "AutoDestroyItem_Splash3",
-    "AutoDestroyItem_Splash4",
-    "AutoDestroyItem_Splash5",
+    "AlienCube_Spawner",
+    "AnglerController",
+    "AnglerMadController",
+    "AnomalySpawner",
+    "ArenaMachine",
+    "ArmstrongController",
+    "ArmstrongControllerSpace",
+    "ArmstrongMadController",
+    "BallDroneController",
+    "BansheeController",
     "BarrelBeansDynamic",
-    "BarrelBeansStatic",
     "BarrelExplodingDynamic",
-    "BarrelExplodingStatic",
     "BarrelOilDynamic",
-    "BarrelOilStatic",
     "Basketball",
+    "BearTrapManager",
     "BigBanana",
-    "BigHatchdoorNetObject",
+    "BigHeadController",
+    "BigSharkController",
     "BigWheelhandleSpawner",
+    "BlobController",
+    "BloxQuest_Cube_Spawner",
+    "BloxQuest_Moon_Spawner",
+    "BloxQuest_Sphere_Spawner",
+    "BloxQuest_Star_Spawner",
+    "BloxQuest_Triangle_Spawner",
+    "BombController",
+    "BomberController",
+    "BomberFlashbangController",
+    "BomberMadController",
+    "Bone001",
+    "Bone002",
+    "Bone003",
     "BonfireController",
     "BrainPowerPlug",
-    "ChoppableTreeManager",
+    "BrainSlug_blue_Spawner",
+    "BrainSlug_green_Spawner",
+    "BrainSlug_pink_Spawner",
+    "ChickenController",
     "ChristmasBox",
     "ChristmasBoxManager",
-    "ClawMachineNetObject",
+    "CircuitManager",
+    "CompletableVaultDoor",
+    "CrowbarSpawner",
+    "CutieController",
+    "CystController",
+    "dball_Spawn",
+    "DeadEyedDicemanController",
     "DiggableGrave",
+    "DraggableHandle",
     "DummyPlayerTarget",
     "DummyTarget",
     "Duplicator",
+    "DysonSphere_NetObjects",
+    "EasterEgg_LocalSpawner",
+    "EasterEgg_QuestSpawner",
+    "EdenZombieController",
     "EscherToyBlockObject",
+    "EvilEyeController",
+    "EvilEyePinataController",
+    "EvilEyePinataLargeController",
     "ExplosiveEgg",
     "ExplosiveEggClustered",
+    "FakeGorillaController",
+    "FineRig",
+    "FireLickenLinenController",
     "FlareGunProjectile",
-    "FortuneTellerNet",
+    "FlyingSwarmController",
+    "ForestMobController",
+    "FourLeafQuest_FourLeafSpawner",
+    "FourLeafRadar_Spawner",
     "FuelCanisterNetObject",
     "FuelCanisterSpawner",
     "GenericWorldItemSpawner",
+    "GiantController",
+    "GiantController_GraveyardBoss",
+    "GiantController_GraveyardBoss_backup",
     "GiantRockObject",
     "GiantRockObject_Fire",
+    "GlassCageBigNetObject",
+    "GlassCageNetObject",
+    "GlitchedGorillaController",
+    "grababble_fish_paper_message",
+    "GrabbedGhostHandL",
+    "GrabbedGhostHandR",
     "GreenscreenNET",
+    "GrenadeProjectile",
+    "GreyZombieController",
+    "GunTurretController",
+    "HandleProxy_1",
+    "HandleProxy_2",
+    "HandleProxy_3",
+    "HandleProxy_4",
+    "HandleProxy_5",
+    "HandleProxy_6",
     "HatchdoorGrabHandle",
-    "HatchdoorNetObject",
+    "HeartMobController",
     "HellAltar",
-    "HH_LockedDoor",
-    "HingedDoorNetworked",
     "HordeMobController",
     "HordeMobLobbyHandler",
     "InflatedBalloon",
     "InflatedHeartBalloon",
-    "ItemSellingMachineController",
-    "KeypadDoorNetObject",
+    "InflatedSmileyBalloon",
+    "Intercom_Mic",
+    "KataclysmicKevinController",
     "LakePineapple_Spawner",
     "Landmine",
+    "Landmine_NoRespawn",
+    "LankyController",
+    "LaserMirror",
+    "LaserSink",
+    "LaserSource",
     "LeaderBoardMonsterKill",
     "LockedDoor_KeySpawner",
-    "LockedShippingContainer_Quest",
     "LogQuestItemSpawner",
     "LootLantern",
+    "MarshmallowBunny",
     "Mausoleum_01",
-    "MazeManager",
+    "MetaCameraControls",
+    "MimicController",
+    "MimicSpawner_Base",
     "MimicSpawner_CemeteryTile1",
     "MimicSpawner_CemeteryTile3",
+    "mom_pillow",
     "MomToyBlockObject",
     "MomToyBlockObject_DisappearOnDrop",
+    "MonsterSpawnButton",
+    "MonsterToyMachine",
+    "MoonRaceController",
     "MountainKey_Spawner",
     "MovieTheater",
+    "MurderBunnyController",
+    "MurderRabbitController",
+    "NervousNellieController",
     "Net",
-    "NetGameTimeManager",
     "NetLootSpawnGroup",
     "NetMobSpawnGroup",
     "NetPlayer",
-    "NetSpectator",
+    "NetSessionManagers",
+    "NetworkedWorldLever",
+    "NextBotController",
+    "NextBotStaticController",
+    "OddCorePlatformButton",
+    "OreSpawnManager",
+    "PhantomController",
+    "PickaxeSpawner",
     "Pillar_Arched_Broken_01",
+    "Podium",
+    "PuppetController",
+    "RaceTrack_Circle",
+    "RaceTrack_DAA",
     "RamEventNet",
+    "RatController",
+    "rebar_projectile",
+    "RedGreenController",
+    "RedGreenMadController",
+    "RegionStreamer",
     "remote_controller_receiver",
+    "RiggedPlank",
+    "RingmasterController",
+    "RoboDinoController",
+    "RoboMonkeController",
+    "RobotDogController",
     "RobotDogRPG",
     "RPGRocket",
     "RPGRocketEgg",
+    "RPGRocketShoe",
     "RPGRocketSpear",
     "RuinTower_FloatingPlatform",
     "RuinTower_FloatingSmall",
     "ScaffoldTrap",
+    "SegwayController",
+    "ShadowBossController",
+    "ShadowController",
+    "SharkScareTriggerObject",
+    "ShovelSpawner",
+    "SkinwalkerController",
     "SkiRaceController",
+    "SlimeyController",
+    "SmileyController",
+    "SmileyController_Floating",
     "Snail_Spawner",
-    "SpaceshipTeleporter",
+    "SoccerFieldManager",
+    "SpaceMineFieldNetObject",
     "SpawnableZipline",
     "Spawner_Key",
-    "StickyAnchor",
+    "SpiderCaveController",
+    "SpiderController",
+    "SteamJumpScareManager",
+    "SubwayCardSpawner_Base",
+    "SubwayCardSpawner_FastTravel",
+    "SubwayCardSpawner_Station1",
+    "SubwayCardSpawner_Station2",
+    "SubwayCardSpawner_Station3",
+    "SummerCampExtractionMachine_QTE",
+    "SummerCampExtractionMachine_Wires",
+    "SummercampKeypadDoorNetObject",
+    "TapeDoorway",
+    "TeleBoyController",
     "TeleportationManager",
     "ThunderController",
+    "TomatoSpawn",
+    "TongueTip",
+    "ToyMachine1",
+    "TrainController",
     "TubeMonster",
+    "UFO_Easy",
+    "UFO_Hard",
+    "UFO_Medium",
+    "Uvula",
     "Vehicle_Buggy",
-    "VHSQuests_VHSSpawner",
-    "WinterFilm_ReelSpawner",
-    "RPGRocketShoe",
-    "InflatedSmileyBalloon",
-    "RaceTrack_Circle",
-    "RaceTrack_DAA",
     "Vehicle_Spacebike_B",
     "Vehicle_Spaceship_1",
     "Vehicle_Spaceship_2",
@@ -2137,13 +2214,17 @@ const prefabIDs: string[] = [
     "Vehicle_Spaceship_5",
     "Vehicle_Spaceship_6",
     "Vehicle_Spaceship_7",
-    "UFO_Easy",
-    "UFO_Medium",
-    "UFO_Hard",
-    "SteamJumpScareManager",
-    "AnomalySpawner",
-    
-    "SpiderController",
+    "Vehicle_Spaceship_8",
+    "Vending_Machine_AC_Cola",
+    "VHSQuests_VHSSpawner",
+    "VHSSpawner_Biolab",
+    "VHSSpawner_ToxicForest",
+    "WinterFilm_ReelSpawner",
+    "WireframeGun_Spawner",
+    "WiresPuzzleStandalone",
+    "YangWormController",
+    "YinWormController",
+    "item_randombox_base",
 ];
 let whitelistEnabled: boolean = true;
 let soundFileIndex: number = 0;
@@ -3255,21 +3336,8 @@ function spawnSingleFrozenClone() {
         const runner = inst.method("get_runner").invoke();
         if (!runner || runner.isNull()) { return; }
         const localPlayer = runner.method("get_LocalPlayer").invoke();
-        const sources = runner.field("_config").value.field("PrefabTable").value.field("_sources").value;
-        const count = sources.method("get_Count").invoke();
-        let netPlayerObj = null;
-        for (let i = 0; i < count; i++) {
-            try {
-                const source = sources.method("get_Item").invoke(i);
-                const desc = source.method("get_Description").invoke().toString();
-                if (desc.indexOf("NetworkedPlayer") !== -1 || desc.indexOf("NetPlayer") !== -1) {
-                    netPlayerObj = source.method("WaitForResult").invoke();
-                    if (netPlayerObj && !netPlayerObj.isNull()) { break; }
-                    netPlayerObj = null;
-                }
-            } catch (e) {}
-        }
-        if (!netPlayerObj || netPlayerObj.isNull()) { return; }
+        const netPlayerObj = acFindNetworkPrefabByName("NetPlayer");
+        if (!netPlayerObj || netPlayerObj.isNull?.()) { return; }
 
         let spawnMethod = null;
         const allMethods = runner.class.methods;
@@ -3357,21 +3425,8 @@ function spawnClones(saturnMode = false) {
         const runner = inst.method("get_runner").invoke();
         if (!runner || runner.isNull()) { return; }
         const localPlayer = runner.method("get_LocalPlayer").invoke();
-        const sources = runner.field("_config").value.field("PrefabTable").value.field("_sources").value;
-        const count = sources.method("get_Count").invoke();
-        let netPlayerObj = null;
-        for (let i = 0; i < count; i++) {
-            try {
-                const source = sources.method("get_Item").invoke(i);
-                const desc = source.method("get_Description").invoke().toString();
-                if (desc.indexOf("NetworkedPlayer") !== -1 || desc.indexOf("NetPlayer") !== -1) {
-                    netPlayerObj = source.method("WaitForResult").invoke();
-                    if (netPlayerObj && !netPlayerObj.isNull()) { break; }
-                    netPlayerObj = null;
-                }
-            } catch (e) {}
-        }
-        if (!netPlayerObj || netPlayerObj.isNull()) { return; }
+        const netPlayerObj = acFindNetworkPrefabByName("NetPlayer");
+        if (!netPlayerObj || netPlayerObj.isNull?.()) { return; }
         
         let spawnMethod = null;
         const allMethods = runner.class.methods;
@@ -3823,75 +3878,265 @@ function updatePendingQuiverFills() {
         } catch (_) {}
     }
 }
-function spawnNetworkPrefab(prefabName: string, pos: any, rot: any) {
-        try {
-            const runner = PrefabGen.field("_instance").value.method("get_runner").invoke();
-            if (!runner || runner.isNull()) return null;
-            const sources = runner.field("_config").value.field("PrefabTable").value.field("_sources").value;
-            const count = sources.method("get_Count").invoke();
-            for (let i = 0; i < count; i++) {
-                try {
-                    const source = sources.method("get_Item").invoke(i);
-                    const desc = source.method("get_Description").invoke().toString();
-                    if (desc.toLowerCase().includes(String(prefabName).toLowerCase())) {
-                        const no = source.method("WaitForResult").invoke();
-                        if (!no || no.isNull()) return null;
-                        const makeZeroForType = (type) => {
-                            if (type.class.isEnum || type.isPrimitive) return 0;
-                            if (!type.class.isValueType) return NULL;
-                            const fields = type.class.fields.filter(f => !f.isStatic);
-                            if (fields.length === 0) return 0;
-                            return fields.map(f => makeZeroForType(f.type));
-                        };
-                        const buildNullableArg = (nullableType, hasValue, value) => {
-                            const fields = nullableType.class.fields.filter(f => !f.isStatic);
-                            return fields.map(f => {
-                                const lname = f.name.toLowerCase();
-                                if (lname.includes("hasvalue")) return hasValue ? 1 : 0;
-                                if (lname === "value") return hasValue ? value : makeZeroForType(f.type);
-                                return makeZeroForType(f.type);
-                            });
-                        };
-                        const normalizeValue = (type, value) => {
-                            if (typeof value === "boolean") return value ? 1 : 0;
-                            if (value instanceof Il2Cpp.ValueType) {
-                                const fields = type.class.fields.filter(f => !f.isStatic);
-                                if (fields.length === 0) return 0;
-                                return fields.map(f => normalizeValue(f.type, f.bind(value).value));
-                            }
-                            if (Array.isArray(value)) return value.map(v => normalizeValue(type, v));
-                            return value;
-                        };
-                        const buildNullableFromValueType = (nullableType, valueType) => {
-                            return buildNullableArg(nullableType, true, normalizeValue(valueType.type, valueType));
-                        };
-                        let spawnMethod = null;
-                        for (const m of runner.method("Spawn").overloads()) {
-                            if (m.parameterCount !== 6 || m.isGeneric) continue;
-                            const p = m.parameters;
-                            if (p[0].type.name === "Fusion.NetworkObject" &&
-                                p[1].type.name.startsWith("System.Nullable") && p[1].type.name.includes("Vector3") &&
-                                p[2].type.name.startsWith("System.Nullable") && p[2].type.name.includes("Quaternion") &&
-                                p[3].type.name.startsWith("System.Nullable") && p[3].type.name.includes("PlayerRef") &&
-                                p[4].type.name.includes("OnBeforeSpawned") &&
-                                p[5].type.name.includes("NetworkSpawnFlags")) {
-                                spawnMethod = m; break;
-                            }
+function acGetNetworkRunner(): any {
+    try {
+        const inst = PrefabGen.field("_instance").value;
+        if (inst && !inst.isNull?.()) {
+            const runner = inst.method("get_runner").invoke();
+            if (runner && !runner.isNull?.()) return runner;
+        }
+    } catch(_) {}
+    try {
+        const runners = NetworkRunner.method("get_Instances").invoke();
+        if (runners && !runners.isNull?.()) {
+            const count = runners.method("get_Count").invoke();
+            for (let pass = 0; pass < 2; pass++) {
+                for (let i = 0; i < count; i++) {
+                    try {
+                        const r = runners.method("get_Item", 1).invoke(i);
+                        if (!r || r.isNull?.()) continue;
+                        if (pass === 0) {
+                            let running = false;
+                            try { running = !!r.method("get_IsRunning").invoke(); } catch(_) {}
+                            if (!running) continue;
                         }
-                        if (!spawnMethod) return null;
-                        const posArg = buildNullableFromValueType(spawnMethod.parameters[1].type, pos);
-                        const rotArg = buildNullableFromValueType(spawnMethod.parameters[2].type, rot);
-                        const authArg = buildNullableArg(spawnMethod.parameters[3].type, false, makeZeroForType(spawnMethod.parameters[3].type));
-                        const onBeforeArg = spawnMethod.parameters[4].type.class.isValueType ? makeZeroForType(spawnMethod.parameters[4].type) : NULL;
-                        const spawned = spawnMethod.bind(runner).invoke(no, posArg, rotArg, authArg, onBeforeArg, 0);
-                        if (spawned && !spawned.isNull()) spawnedNetworkPrefabs.push(spawned);
-                        return spawned;
-                    }
-                } catch(_) {}
+                        return r;
+                    } catch(_) {}
+                }
             }
-        } catch(e) { console.error("spawnNetworkPrefab error: " + e); }
-        return null;
+        }
+    } catch(_) {}
+    return null;
+}
+
+// Every network prefab lives on NetworkPrefabSheet (GlobalRefs.networkPrefab) — take the
+// prefab object straight from there instead of matching Fusion prefab-table descriptions.
+function acGetNetworkPrefabGlobalCollection(): any {
+    try {
+        const globalRefs = AssemblyCSharp.class("AnimalCompany.GlobalRefs");
+        for (const getter of ["get_networkPrefab", "get_NetworkPrefab"]) {
+            try {
+                const c = globalRefs.method(getter).invoke();
+                if (c && !c.isNull?.()) return c;
+            } catch(_) {}
+        }
+    } catch(_) {}
+    try {
+        const sheetClass = AssemblyCSharp.class("AnimalCompany.NetworkPrefabSheet");
+        for (const getter of ["get_globalRefs", "get_GlobalRefs"]) {
+            try {
+                const c = sheetClass.method(getter).invoke();
+                if (c && !c.isNull?.()) return c;
+            } catch(_) {}
+        }
+        for (const getter of ["get_instance", "get_Instance"]) {
+            try {
+                const sheet = sheetClass.method(getter).invoke();
+                if (sheet && !sheet.isNull?.()) {
+                    const c = sheet.field("_global").value;
+                    if (c && !c.isNull?.()) return c;
+                }
+            } catch(_) {}
+        }
+    } catch(_) {}
+    return null;
+}
+
+function acFindNetworkPrefabByName(prefabName: string): any {
+    const raw = String(prefabName ?? "").trim();
+    if (!raw) return null;
+    const wanted = raw.toLowerCase();
+
+    // 1) NetworkPrefabSheet.GetByName(name) — the game's own lookup
+    try {
+        const sheetClass = AssemblyCSharp.class("AnimalCompany.NetworkPrefabSheet");
+        const sheet = sheetClass.method("get_instance").invoke();
+        if (sheet && !sheet.isNull?.()) {
+            const byName = sheet.method("GetByName", 1).invoke(Il2Cpp.string(raw));
+            if (byName && !byName.isNull?.()) return byName;
+        }
+    } catch(_) {}
+
+    // 2) the named prefab fields on the sheet's GlobalCollection
+    try {
+        const collection = acGetNetworkPrefabGlobalCollection();
+        if (collection) {
+            try {
+                const direct = collection.tryField?.(raw);
+                if (direct) {
+                    const v = direct.value;
+                    if (v && !v.isNull?.()) return v;
+                }
+            } catch(_) {}
+            try {
+                for (const f of collection.class.fields) {
+                    if (f.isStatic) continue;
+                    if (String(f.name).toLowerCase() !== wanted) continue;
+                    try {
+                        const v = f.bind(collection).value;
+                        if (v && !v.isNull?.()) return v;
+                    } catch(_) {}
+                }
+            } catch(_) {}
+        }
+    } catch(_) {}
+
+    // 3) the Fusion prefab table — GetId(name) or a source description/path match
+    const runner = acGetNetworkRunner();
+    if (runner) {
+        let table = null;
+        try { table = runner.method("get_Config").invoke().field("PrefabTable").value; } catch(_) {}
+        if (!table) { try { table = runner.field("_config").value.field("PrefabTable").value; } catch(_) {} }
+        if (table) {
+            try {
+                const prefabId = table.method("GetId", 1).invoke(Il2Cpp.string(raw));
+                if (prefabId && !prefabId.isNull?.()) {
+                    let valid = true;
+                    try { valid = !prefabId.method("get_IsNone").invoke(); } catch(_) {}
+                    if (valid) {
+                        const source = table.method("GetSource", 1).invoke(prefabId);
+                        if (source && !source.isNull?.()) {
+                            const no = source.method("WaitForResult").invoke();
+                            if (no && !no.isNull?.()) return no;
+                        }
+                    }
+                }
+            } catch(_) {}
+            try {
+                const sources = table.field("_sources").value;
+                const count = sources.method("get_Count").invoke();
+                let loose = null;
+                for (let i = 0; i < count; i++) {
+                    try {
+                        const source = sources.method("get_Item").invoke(i);
+                        let desc = "";
+                        try { desc = String(source.method("get_Description").invoke()?.content ?? ""); } catch(_) {}
+                        let path = "";
+                        try { path = String(source.method("get_AssetPath").invoke()?.content ?? ""); } catch(_) {}
+                        const haystack = (desc + " " + path).toLowerCase();
+                        if (!haystack || haystack.indexOf(wanted) < 0) continue;
+                        const exact = (desc.trim().replace(/^"|"$/g, "").toLowerCase() === wanted)
+                            || (path.toLowerCase().endsWith("/" + wanted + ".prefab"));
+                        const load = () => {
+                            try {
+                                const no = source.method("WaitForResult").invoke();
+                                return (no && !no.isNull?.()) ? no : null;
+                            } catch(_) { return null; }
+                        };
+                        if (exact) { const no = load(); if (no) return no; }
+                        if (!loose) loose = load;
+                    } catch(_) {}
+                }
+                if (loose) { const no = loose(); if (no) return no; }
+            } catch(_) {}
+        }
     }
+    return null;
+}
+
+function acZeroForType(type: any): any {
+    try {
+        if (!type || !type.class) return 0;
+        if (type.class.isEnum || type.isPrimitive) return 0;
+        if (!type.class.isValueType) return NULL;
+        const fields = type.class.fields.filter(f => !f.isStatic);
+        if (fields.length === 0) return 0;
+        return fields.map(f => acZeroForType(f.type));
+    } catch(_) { return 0; }
+}
+
+function acNormalizeForWrite(type: any, value: any): any {
+    if (typeof value === "boolean") return value ? 1 : 0;
+    if (value instanceof Il2Cpp.ValueType) {
+        const vt = value.type ?? type;
+        const fields = vt.class.fields.filter(f => !f.isStatic);
+        if (fields.length === 0) return 0;
+        return fields.map(f => acNormalizeForWrite(f.type, f.bind(value).value));
+    }
+    if (Array.isArray(value)) return value.map(v => acNormalizeForWrite(type, v));
+    if (value && value.isNull?.()) return NULL;
+    return value;
+}
+
+function acBuildNullable(nullableType: any, hasValue: boolean, value: any): any {
+    const fields = nullableType.class.fields.filter(f => !f.isStatic);
+    return fields.map(f => {
+        const lname = f.name.toLowerCase();
+        if (lname.includes("hasvalue")) return hasValue ? 1 : 0;
+        if (lname === "value") return hasValue ? value : acZeroForType(f.type);
+        return acZeroForType(f.type);
+    });
+}
+
+function acFindRunnerSpawnMethod(runner: any, firstParamLeaf: string): any {
+    try {
+        let best = null;
+        let bestScore = -1;
+        for (const m of runner.method("Spawn").overloads()) {
+            if (m.parameterCount !== 6 || m.isGeneric) continue;
+            const p = m.parameters;
+            const leaf = String(p[0].type.name).split(".").pop();
+            if (leaf !== firstParamLeaf) continue;
+            let score = 0;
+            if (String(p[1].type.name).includes("Nullable") && String(p[1].type.name).includes("Vector3")) score += 4;
+            if (String(p[2].type.name).includes("Nullable") && String(p[2].type.name).includes("Quaternion")) score += 4;
+            if (String(p[3].type.name).includes("Nullable") && String(p[3].type.name).includes("PlayerRef")) score += 2;
+            if (String(p[4].type.name).includes("OnBeforeSpawned")) score += 2;
+            if (String(p[5].type.name).includes("NetworkSpawnFlags")) score += 2;
+            if (score > bestScore) { best = m; bestScore = score; }
+        }
+        return best;
+    } catch(_) { return null; }
+}
+
+function acInvokeRunnerSpawn(runner: any, spawnMethod: any, firstArg: any, pos: any, rot: any): any {
+    const p = spawnMethod.parameters;
+    const posArg = acBuildNullable(p[1].type, true, acNormalizeForWrite(p[1].type, pos));
+    const rotArg = acBuildNullable(p[2].type, true, acNormalizeForWrite(p[2].type, rot));
+    const authArg = acBuildNullable(p[3].type, false, acZeroForType(p[3].type));
+    const onBeforeArg = p[4].type.class.isValueType ? acZeroForType(p[4].type) : NULL;
+    return spawnMethod.bind(runner).invoke(firstArg, posArg, rotArg, authArg, onBeforeArg, 0);
+}
+
+function acSpawnNetworkObjectPrefab(prefab: any, pos: any, rot: any): any {
+    // 1) the game's own helper: PrefabGenerator.SpawnNetworkObject(prefab, position, rotation)
+    try {
+        const spawned = PrefabGen.method("SpawnNetworkObject", 3).invoke(prefab, pos, rot);
+        if (spawned && !spawned.isNull?.()) return spawned;
+    } catch(e) { console.error("[Prefab] SpawnNetworkObject: " + e); }
+
+    // 2) Fusion's NetworkRunner.Spawn(NetworkObject, Nullable<Vector3>, Nullable<Quaternion>, ...)
+    try {
+        const runner = acGetNetworkRunner();
+        if (!runner) return null;
+        const spawnMethod = acFindRunnerSpawnMethod(runner, "NetworkObject");
+        if (!spawnMethod) return null;
+        const spawned = acInvokeRunnerSpawn(runner, spawnMethod, prefab, pos, rot);
+        if (spawned && !spawned.isNull?.()) return spawned;
+    } catch(e) { console.error("[Prefab] Spawn(NetworkObject): " + e); }
+    return null;
+}
+
+function spawnNetworkPrefab(prefabName: string, pos: any, rot: any) {
+    try {
+        const prefab = acFindNetworkPrefabByName(prefabName);
+        if (prefab) {
+            const spawned = acSpawnNetworkObjectPrefab(prefab, pos, rot);
+            if (spawned && !spawned.isNull?.()) { spawnedNetworkPrefabs.push(spawned); return spawned; }
+        }
+        // last resort: let Fusion resolve the name/path itself
+        try {
+            const runner = acGetNetworkRunner();
+            const spawnMethod = runner ? acFindRunnerSpawnMethod(runner, "String") : null;
+            if (spawnMethod) {
+                const spawned = acInvokeRunnerSpawn(runner, spawnMethod, Il2Cpp.string(String(prefabName)), pos, rot);
+                if (spawned && !spawned.isNull?.()) { spawnedNetworkPrefabs.push(spawned); return spawned; }
+            }
+        } catch(e) { console.error("[Prefab] Spawn(string): " + e); }
+        console.warn("[Prefab] Not found / spawn failed: " + prefabName);
+    } catch(e) { console.error("spawnNetworkPrefab error: " + e); }
+    return null;
+}
     function cleanupDeadTrackedObjects(list: any[]) {
         for (let i = list.length - 1; i >= 0; i--) {
             const obj = list[i];
