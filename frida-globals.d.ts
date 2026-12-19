@@ -3,6 +3,7 @@
 // script is loaded on the phone; these only let `tsc` check the file without
 // frida's packages installed.
 
+declare const console: any;
 declare const Module: any;
 declare const Interceptor: any;
 declare const Memory: any;

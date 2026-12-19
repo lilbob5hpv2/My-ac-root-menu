@@ -393,6 +393,35 @@ let soundFileFiles = [
 ]
 let soundFileIndex = 0;
 
+// ── Spawn look: random / fixed hue + scale on EVERY spawn ───────────────────
+let spawnLookMode = 1;          // 0 = off, 1 = random, 2 = fixed
+let spawnLookHue = 0.0;
+let spawnLookSat = 1.0;
+let spawnLookScale = 1.0;
+let spawnLookWindowUntil = -1;  // frameCount window each spawn call opens
+let spawnLookHooked = false;
+
+// ── ESP ─────────────────────────────────────────────────────────────────────
+let espEnabled = false;
+let espNameTagsEnabled = false;
+let espObjs: any = {};          // player key -> highlight cube
+let espTagObjs: any = {};       // player key -> name tag
+let espCachePlayers: any[] = [];
+let espCacheTime = 0.0;
+
+// ── Free cam / joystick fly / no fall while flying ─────────────────────────
+let freeCamEnabled = false;
+let noFallWhileFlyingEnabled = false;
+let joystickFlyEnabled = false;
+
+// ── Server sided .WAV soundboard ───────────────────────────────────────────
+let sbWavFiles: any[] = [];
+let sbWavIndex = 0;
+let sbClipCache: any = {};
+const SB_DIR = "/sdcard/Android/data/woosterGames.animalCompany/files/sounds";
+const SB_DIR_FALLBACK = "/sdcard/Android/data/woosterGames.animalCompany/files";
+let sbActiveDir = SB_DIR;
+
 // ── Duplicate Own Rig state ──────────────────────────────────────────────────
 const DUPE_RIG_RECORD_SECS  = 5;         // seconds to keep in the ring buffer
 const DUPE_RIG_MAX_FRAMES   = 900;       // hard cap (180fps × 5s)
@@ -1738,6 +1767,9 @@ function getItemSpawnSourceDefault(): any {
 
 function spawnItemAsync(itemID: string, pos: any, rot: any = null): void {
     try {
+        // every mod spawn opens a short look window so the GBO hook can dress the new item
+        spawnLookWindowUntil = frameCount + 60;
+        ensureSpawnLookHook();
         const spawnPos = pos || Vector3.field("zeroVector").value;
         const spawnRot = rot || identityQuaternion;
         const source = getItemSpawnSourceDefault();
@@ -1765,6 +1797,18 @@ function spawnItemAsync(itemID: string, pos: any, rot: any = null): void {
 }
 
 function spawnItem(itemID: string, pos: any = null, hue: number | null = null, sat: number | null = null, scale: number | null = null) {
+    if (hue !== null || sat !== null || scale !== null) {
+        // explicit look passed in: pin it for this one spawn
+        const prevMode = spawnLookMode, prevHue = spawnLookHue, prevSat = spawnLookSat, prevScale = spawnLookScale;
+        spawnLookMode = 2;
+        if (hue !== null) spawnLookHue = hue;
+        if (sat !== null) spawnLookSat = sat;
+        if (scale !== null) spawnLookScale = scale;
+        try { spawnItemAsync(itemID, pos); } finally {
+            spawnLookMode = prevMode; spawnLookHue = prevHue; spawnLookSat = prevSat; spawnLookScale = prevScale;
+        }
+        return;
+    }
     spawnItemAsync(itemID, pos);
 }
 
@@ -1775,6 +1819,42 @@ function spawnPrefab(prefabName: string, pos: any = null) {
 function spawnMob(mobNameOrId: string | number, pos: any = null) {
     const name = typeof mobNameOrId === "number" ? (acMobNameById[mobNameOrId] || "Angler") : mobNameOrId;
     return spawnItemAsync("mob_prefab/" + name, pos);
+}
+
+// ── Spawn look hook: every newly created GrabbableObject inside a spawn
+//    window gets the rolled / fixed look applied a few frames later. ────────
+function ensureSpawnLookHook(): void {
+    if (spawnLookHooked) return;
+    const names = ["Awake", "Start", "OnNetworkSpawned", "OnNetworkSpawn"];
+    for (const mname of names) {
+        let m: any = null;
+        try { m = GBOClass.method(mname); } catch (_) { continue; }
+        if (!m) continue;
+        try {
+            m.implementation = function () {
+                const res = m.invokeRaw(this);
+                try {
+                    if (spawnLookMode !== 0 && frameCount <= spawnLookWindowUntil) {
+                        const go = this.method("get_gameObject").invoke();
+                        let hue: number | null = null, sat: number | null = null, scale: number | null = null;
+                        if (spawnLookMode === 1) {
+                            hue = Math.random();
+                            sat = 0.75 + Math.random() * 0.25;
+                            scale = 0.8 + Math.random() * 0.8;
+                        } else {
+                            hue = spawnLookHue; sat = spawnLookSat; scale = spawnLookScale;
+                        }
+                        pendingSpawnApply.push({ obj: go, hue, sat, scale, frame: frameCount });
+                    }
+                } catch (_) {}
+                return res;
+            };
+            spawnLookHooked = true;
+            console.log("[SpawnLook] hooked GrabbableObject." + mname);
+            return;
+        } catch (_) {}
+    }
+    console.log("[SpawnLook] could not hook GBO Awake/Start - spawns stay undyed");
 }
 
 function installAntiRpcBlockHooks() {
@@ -2818,6 +2898,213 @@ function getVec2FeatureMethod(device: any): any {
       }
     }
 
+    // ── Server sided .WAV soundboard ─────────────────────────────────────────
+    // Decodes PCM / float .wav files in JS, builds a real AudioClip and routes
+    // it through your own mic recorder, so EVERYONE in the room hears it.
+
+    function sbBasename(path: string): string {
+        const i = path.lastIndexOf("/");
+        return i >= 0 ? path.substring(i + 1) : path;
+    }
+
+    function sbEnsureDir(): void {
+        try {
+            const Directory = Il2Cpp.corlib.class("System.IO.Directory");
+            try {
+                const exists = Directory.method("Exists").invoke(Il2Cpp.string(SB_DIR));
+                if (!exists) Directory.method("CreateDirectory").invoke(Il2Cpp.string(SB_DIR));
+            } catch (_) {}
+        } catch (_) {}
+    }
+
+    function sbListWavIn(dir: string): string[] {
+        const out: string[] = [];
+        try {
+            const Directory = Il2Cpp.corlib.class("System.IO.Directory");
+            let files: any = null;
+            try { files = Directory.method("GetFiles", 2).invoke(Il2Cpp.string(dir), Il2Cpp.string("*.wav")); } catch (_) {}
+            if (!files) { try { files = Directory.method("GetFiles", 1).invoke(Il2Cpp.string(dir)); } catch (_) {} }
+            if (!files) return out;
+            let n = 0;
+            try { n = files.method("get_Length").invoke(); } catch (_) { n = (files as any).length || 0; }
+            for (let i = 0; i < n; i++) {
+                let name = "";
+                try { name = files.get(i).toString(); } catch (_) { try { name = String((files as any)[i]); } catch (_2) { continue; } }
+                if (name.toLowerCase().endsWith(".wav")) out.push(name);
+            }
+        } catch (_) {}
+        return out;
+    }
+
+    function sbScanWavs(): void {
+        try {
+            sbEnsureDir(); // makes the sounds folder on your quest if it is not there yet
+            let out = sbListWavIn(SB_DIR);
+            if (out.length) {
+                sbActiveDir = SB_DIR;
+            } else {
+                // also look in the game's plain files folder
+                const alt = sbListWavIn(SB_DIR_FALLBACK);
+                if (alt.length) sbActiveDir = SB_DIR_FALLBACK;
+                out = alt;
+            }
+            sbWavFiles = out;
+            if (sbWavIndex >= out.length) sbWavIndex = 0;
+            sendNotification("Soundboard: " + out.length + " .wav file(s) in " + sbActiveDir + " - drop .wavs in there", false, 8);
+        } catch (e) { console.error("[SB]", e); }
+    }
+
+    function sbReadFileBytes(path: string): Uint8Array | null {
+        // fast path: frida's own file api
+        try {
+            const F: any = (globalThis as any).File;
+            const f = new F(path, "rb");
+            const chunks: Uint8Array[] = [];
+            const CH = 1 << 20;
+            for (;;) {
+                const buf: ArrayBuffer = f.read(CH);
+                if (!buf || buf.byteLength === 0) break;
+                chunks.push(new Uint8Array(buf));
+                if (buf.byteLength < CH) break;
+                if (chunks.length >= 16) break; // 16 MB cap
+            }
+            try { f.close(); } catch (_) {}
+            if (chunks.length) {
+                let total = 0; for (const c of chunks) total += c.length;
+                const out = new Uint8Array(total);
+                let off = 0; for (const c of chunks) { out.set(c, off); off += c.length; }
+                return out;
+            }
+        } catch (_) {}
+        // fallback: il2cpp System.IO.File.ReadAllBytes (slow, hard capped)
+        try {
+            const FileCls = Il2Cpp.corlib.class("System.IO.File");
+            const bytes = FileCls.method("ReadAllBytes").invoke(Il2Cpp.string(path));
+            const len = bytes.method("get_Length").invoke() as number;
+            if (len > 8 * 1024 * 1024) { console.log("[SB] file too large: " + len); return null; }
+            const out = new Uint8Array(len);
+            for (let i = 0; i < len; i++) out[i] = bytes.get(i);
+            return out;
+        } catch (e) { console.error("[SB] read failed", e); return null; }
+    }
+
+    function sbDecodeWav(d: Uint8Array): { floats: number[]; channels: number; sampleRate: number } | null {
+        try {
+            const view = new DataView(d.buffer, d.byteOffset, d.byteLength);
+            if (view.getUint32(0, true) !== 0x52494646) return null; // "RIFF"
+            if (view.getUint32(8, true) !== 0x57415645) return null; // "WAVE"
+            let fmt: any = null;
+            let dataStart = -1, dataLen = 0;
+            let off = 12;
+            while (off + 8 <= d.length) {
+                const id = view.getUint32(off, true);
+                const size = view.getUint32(off + 4, true);
+                if (id === 0x666d7420) { // "fmt "
+                    fmt = {
+                        format: view.getUint16(off + 8, true),
+                        channels: view.getUint16(off + 10, true),
+                        sampleRate: view.getUint32(off + 12, true),
+                        bits: view.getUint16(off + 22, true),
+                        start: off + 8,
+                    };
+                } else if (id === 0x64617461) { // "data"
+                    dataStart = off + 8;
+                    dataLen = Math.min(size, d.length - dataStart);
+                    break;
+                }
+                off += 8 + size + (size & 1);
+            }
+            if (!fmt || dataStart < 0 || dataLen <= 0) return null;
+            let fmtCode = fmt.format;
+            if (fmtCode === 0xfffe) { // WAVEFORMATEXTENSIBLE: subformat GUID's first 2 bytes
+                try { fmtCode = view.getUint16(fmt.start + 24, true); } catch (_) { fmtCode = 1; }
+            }
+            if (fmt.channels <= 0 || fmt.sampleRate <= 0) return null;
+            const bytesPer = fmt.bits >> 3;
+            if (!bytesPer) return null;
+            const frameBytes = bytesPer * fmt.channels;
+            const frames = Math.floor(dataLen / frameBytes);
+            if (frames <= 0) return null;
+            const isFloat = fmtCode === 3 || (fmtCode === 0xfffe && fmt.bits === 32);
+            const floats: number[] = new Array(frames * fmt.channels);
+            let idx = 0;
+            for (let i = 0; i < frames; i++) {
+                const base = dataStart + i * frameBytes;
+                for (let c = 0; c < fmt.channels; c++) {
+                    const p = base + c * bytesPer;
+                    let v = 0;
+                    if (isFloat && fmt.bits === 32) v = view.getFloat32(p, true);
+                    else if (isFloat && fmt.bits === 64) v = view.getFloat64(p, true);
+                    else if (fmt.bits === 8) v = (view.getUint8(p) - 128) / 128;
+                    else if (fmt.bits === 16) v = view.getInt16(p, true) / 32768;
+                    else if (fmt.bits === 24) {
+                        const b0 = view.getUint8(p), b1 = view.getUint8(p + 1), b2 = view.getUint8(p + 2);
+                        let x = (b2 << 16) | (b1 << 8) | b0; if (x & 0x800000) x -= 0x1000000;
+                        v = x / 8388608;
+                    } else if (fmt.bits === 32) v = view.getInt32(p, true) / 2147483648;
+                    floats[idx++] = v;
+                }
+            }
+            return { floats, channels: fmt.channels, sampleRate: fmt.sampleRate };
+        } catch (e) { console.error("[SB] decode", e); return null; }
+    }
+
+    function sbClipFromWav(name: string, decoded: any): any {
+        try {
+            const AudioModule = Il2Cpp.domain.assembly("UnityEngine.AudioModule").image;
+            const AudioClipCls = AudioModule.class("UnityEngine.AudioClip");
+            const Single = Il2Cpp.corlib.class("System.Single");
+            const floats: number[] = decoded.floats;
+            const lengthSamples = Math.floor(floats.length / decoded.channels);
+            let arr: any = null;
+            try { arr = Il2Cpp.array(Single, floats); }
+            catch (_) { try { arr = Il2Cpp.array(Single.type, floats); } catch (_2) { console.error("[SB] float array build failed"); return null; } }
+            let clip: any = null;
+            try {
+                clip = AudioClipCls.method("Create").overload("System.String", "System.Int32", "System.Int32", "System.Int32", "System.Boolean")
+                    .invoke(Il2Cpp.string(name), lengthSamples, decoded.channels, decoded.sampleRate, false);
+            } catch (_) {
+                try { clip = AudioClipCls.method("Create", 5).invoke(Il2Cpp.string(name), lengthSamples, decoded.channels, decoded.sampleRate, false); } catch (_2) {}
+            }
+            if (!clip || clip.isNull()) return null;
+            try { clip.method("SetData", 2).invoke(arr, 0); }
+            catch (_) { clip.method("SetData").overload("System.Single[]", "System.Int32").invoke(arr, 0); }
+            return clip;
+        } catch (e) { console.error("[SB] clip", e); return null; }
+    }
+
+    function sbLoadClip(path: string): any {
+        const name = sbBasename(path);
+        if (sbClipCache[name]) return sbClipCache[name];
+        const raw = sbReadFileBytes(path);
+        if (!raw) { sendNotification("Soundboard: could not read " + name, false); return null; }
+        const decoded = sbDecodeWav(raw);
+        if (!decoded) { sendNotification("Soundboard: not a PCM/float .wav - " + name, false); return null; }
+        const clip = sbClipFromWav(name, decoded);
+        if (!clip) { sendNotification("Soundboard: could not build AudioClip - " + name, false); return null; }
+        sbClipCache[name] = clip;
+        console.log("[SB] loaded " + name + " (" + decoded.sampleRate + " Hz, " + decoded.channels + " ch)");
+        return clip;
+    }
+
+    function sbPlaySelected(): void {
+        try {
+            // server sided only makes sense in a room
+            try {
+                const runner = PrefabGen.field("_instance").value.method("get_runner").invoke();
+                const inRoom = runner.field("_cloudServices").value.method("get_IsInRoom").invoke();
+                if (!inRoom) { sendNotification("Soundboard: join a room first", false); return; }
+            } catch (_) {}
+            if (!sbWavFiles.length) sbScanWavs();
+            if (!sbWavFiles.length) { sendNotification("Soundboard: no .wav files - drop .wavs in " + SB_DIR, false, 8); return; }
+            if (sbWavIndex >= sbWavFiles.length) sbWavIndex = 0;
+            const path = sbWavFiles[sbWavIndex];
+            const clip = sbLoadClip(path);
+            if (!clip) return;
+            playAudioClip(clip, sbBasename(path)); // routed through your mic recorder = server sided
+        } catch (e) { console.error("[SB]", e); }
+    }
+
 
     function Play2DAudio(clip: any, volume: any){
         if (audioManager == null) 
@@ -3256,6 +3543,51 @@ function stopGhostFollowing() {
         transform.method("set_localScale").invoke(scale);
 
         return obj;
+    }
+
+    // solid platform: a cube that keeps its collider so you can actually stand on it
+    function createSolidPlatform(downPos: number[], size: number[], colorArr: number[]) {
+        const obj = createObject(downPos, identityQuaternion, size, 3, colorArr);
+        try {
+            const bc = getComponent(obj, BoxCollider);
+            if (bc && !bc.isNull()) bc.method("set_isTrigger").invoke(false);
+        } catch (_) {}
+        return obj;
+    }
+
+    // shared fly math: left stick = move where your head points, right stick = up/down
+    function flyStickMove(speed: number, hoverWhenIdle: boolean): void {
+        try {
+            const deadzone = 0.2;
+            const lx = Math.abs(leftStickX) > deadzone ? leftStickX : 0;
+            const ly = Math.abs(leftStickY) > deadzone ? leftStickY : 0;
+            const ry = Math.abs(rightStickY) > deadzone ? rightStickY : 0;
+            const bodyT = getTransform(getGTPlayer());
+            if (!bodyT) return;
+            if (lx === 0 && ly === 0 && ry === 0) {
+                if (hoverWhenIdle) {
+                    try { const rb = getRigidbody(); if (rb && !rb.isNull()) rb.method("set_linearVelocity").invoke(Vector3.field("zeroVector").value); } catch (_) {}
+                }
+                return;
+            }
+            const headT = getTransform(safeField(getInstance(), "headCollider"));
+            const fwd = headT ? headT.method("get_forward").invoke() : bodyT.method("get_forward").invoke();
+            const rgt = headT ? headT.method("get_right").invoke() : bodyT.method("get_right").invoke();
+            let fx = fwd.field("x").value as number, fz = fwd.field("z").value as number;
+            let fl = Math.sqrt(fx * fx + fz * fz); if (fl < 0.0001) { fx = 0; fz = 1; fl = 1; }
+            fx /= fl; fz /= fl;
+            let rx = rgt.field("x").value as number, rz = rgt.field("z").value as number;
+            let rl = Math.sqrt(rx * rx + rz * rz); if (rl < 0.0001) { rx = 1; rz = 0; rl = 1; }
+            rx /= rl; rz /= rl;
+            const dt = speed * deltaTime;
+            const move = Vector3.field("zeroVector").value;
+            move.field("x").value = (fx * ly + rx * lx) * dt;
+            move.field("y").value = ry * dt;
+            move.field("z").value = (fz * ly + rz * lx) * dt;
+            const p = bodyT.method("get_position").invoke();
+            bodyT.method("set_position").invoke(Vector3.method("op_Addition", 2).invoke(p, move));
+            try { const rb = getRigidbody(); if (rb && !rb.isNull()) rb.method("set_linearVelocity").invoke(Vector3.field("zeroVector").value); } catch (_) {}
+        } catch (e) { console.error("[FlyStick]", e); }
     }
 
     function sendNotification(NotificationText: string = "", requiresReload: boolean = true, clearTime: number = 5) {
@@ -4831,6 +5163,18 @@ function recenterMenu() {
                 toolTip: "Opens the VFX testing category."
             }),
             new ButtonInfo({
+                buttonText: "Spawn Mods",
+                method: () => { currentCategory = 28; currentPage = 0 },
+                isTogglable: false,
+                toolTip: "Spawning controls: random color + scale on every spawn, spawn at hand."
+            }),
+            new ButtonInfo({
+                buttonText: "Soundboard",
+                method: () => { currentCategory = 29; currentPage = 0 },
+                isTogglable: false,
+                toolTip: "Server sided .wav soundboard - drop .wavs in the sounds folder, everyone hears them."
+            }),
+            new ButtonInfo({
                 buttonText: "Credits",
                 method: () => { currentCategory = 18; currentPage = 0 },
                 isTogglable: false,
@@ -5124,6 +5468,61 @@ method: () => {
                 },
                 isTogglable: false,
                 toolTip: "Fixes your player mic."
+            }),
+
+            new ButtonInfo({
+                buttonText: "Lag Fix",
+                method: () => {
+                    try {
+                        // clean up every local helper object the menu created
+                        for (const key of Object.keys(espObjs)) { try { Destroy(espObjs[key]); } catch (_) {} }
+                        espObjs = {};
+                        for (const key of Object.keys(espTagObjs)) { try { Destroy(espTagObjs[key]); } catch (_) {} }
+                        espTagObjs = {};
+                        try { if (lineRenderHolder && !lineRenderHolder.isNull?.()) Destroy(lineRenderHolder); } catch (_) {}
+                        lineRenderHolder = null;
+                        try { if (GunLine && !GunLine.isNull?.()) Destroy(GunLine); } catch (_) {}
+                        GunLine = null;
+                        try { if (GunPointer && !GunPointer.isNull?.()) Destroy(GunPointer); } catch (_) {}
+                        GunPointer = null;
+                        for (const line of linePool) { try { Destroy(line.method("get_gameObject").invoke()); } catch (_) {} }
+                        linePool.length = 0;
+                        pendingSpawnApply.length = 0;
+                        try { Il2Cpp.gc.collect(); } catch (_) {}
+                        sendNotification("Lag fix: cleaned leftover objects + GC", false);
+                    } catch (e) { console.error("[LagFix]", e); }
+                },
+                isTogglable: false,
+                toolTip: "Destroys leftover menu objects, flushes the spawn queue and runs GC."
+            }),
+            new ButtonInfo({
+                buttonText: "Despawn All Spawned Items",
+                method: () => {
+                    try {
+                        const runner = PrefabGen.field("_instance").value.method("get_runner").invoke();
+                        if (!runner || runner.isNull()) { sendNotification("No runner", false); return; }
+                        const gboAll = Il2Cpp.gc.choose(GBOClass);
+                        let n = 0;
+                        for (let i = 0; i < gboAll.length && n < 2000; i++) {
+                            const gbo = gboAll[i];
+                            try {
+                                if (!gbo || gbo.isNull()) continue;
+                                const go = gbo.method("get_gameObject").invoke();
+                                if (!go || go.isNull()) continue;
+                                const no = go.method("GetComponent", 1).inflate(NetworkObjectClass).invoke();
+                                if (!no || no.isNull()) continue;
+                                let ours = false;
+                                try { ours = no.method("get_HasStateAuthority").invoke(); } catch (_) { try { ours = no.method("get_HasInputAuthority").invoke(); } catch (_2) {} }
+                                if (!ours) continue;
+                                runner.method("Despawn", 1).invoke(no);
+                                n++;
+                            } catch (_) {}
+                        }
+                        sendNotification("Despawned " + n + " spawned item(s)", false);
+                    } catch (e) { console.error("[DespawnAll]", e); }
+                },
+                isTogglable: false,
+                toolTip: "Despawns every item you have authority over (everything you spawned) - big lag fix."
             }),
 
             new ButtonInfo({
@@ -5847,6 +6246,44 @@ new ButtonInfo({
                     }
                 },
                 toolTip: "Lets you fly around while holding trigger."
+            }),
+
+            new ButtonInfo({
+                buttonText: "Joystick Fly",
+                enableMethod: () => { joystickFlyEnabled = true; },
+                disableMethod: () => { joystickFlyEnabled = false; },
+                method: () => { flyStickMove(flySpeed, true); },
+                isTogglable: true,
+                toolTip: "Fixed joystick fly: left stick moves where your head points, right stick up/down, hovers when you let go."
+            }),
+            new ButtonInfo({
+                buttonText: "Don't Fall While Flying",
+                enableMethod: () => { noFallWhileFlyingEnabled = true; },
+                disableMethod: () => { noFallWhileFlyingEnabled = false; },
+                method: () => {
+                    try {
+                        const rb = getRigidbody();
+                        if (rb && !rb.isNull()) rb.method("set_linearVelocity").invoke(Vector3.field("zeroVector").value);
+                    } catch (_) {}
+                },
+                isTogglable: true,
+                toolTip: "Freezes your velocity every frame so Fly / Trigger Fly / Joystick Fly never drops you."
+            }),
+            new ButtonInfo({
+                buttonText: "Free Cam",
+                enableMethod: () => {
+                    freeCamEnabled = true;
+                    try { const g = getGTPlayer(); if (g && !g.isNull()) g.field("turnoffCollision").value = true; } catch (_) {}
+                    sendNotification("Free Cam ON: left stick fly, right stick up/down", false);
+                },
+                disableMethod: () => {
+                    freeCamEnabled = false;
+                    try { const g = getGTPlayer(); if (g && !g.isNull()) g.field("turnoffCollision").value = false; } catch (_) {}
+                    sendNotification("Free Cam OFF", false);
+                },
+                method: () => { flyStickMove(flySpeed * 1.5, true); },
+                isTogglable: true,
+                toolTip: "Noclip fly camera: no collisions, fly anywhere with the sticks."
             }),
 
             new ButtonInfo({
@@ -7444,11 +7881,20 @@ new ButtonInfo({
                 return;
             }
 
-            // apply current scale
+            // apply current scale / color (random or fixed spawn look counts too)
             try {
                 const gbo = spawned.method("GetComponent", 1)
                     .inflate(GBOClass).invoke();
                 if (gbo && !gbo.isNull()) {
+                    if (spawnLookMode === 1) {
+                        try { gbo.method("set_scaleModifier").invoke(0.8 + Math.random() * 0.8); } catch(_) {}
+                        try { gbo.method("set_colorHue").invoke(Math.random()); } catch(_) {}
+                        try { gbo.method("set_colorSaturation").invoke(0.75 + Math.random() * 0.25); } catch(_) {}
+                    } else if (spawnLookMode === 2) {
+                        try { gbo.method("set_scaleModifier").invoke(spawnLookScale); } catch(_) {}
+                        try { gbo.method("set_colorHue").invoke(spawnLookHue); } catch(_) {}
+                        try { gbo.method("set_colorSaturation").invoke(spawnLookSat); } catch(_) {}
+                    }
                     if (getIndex("Set Scale For Spawn")?.enabled) {
                         gbo.method("set_scaleModifier").invoke(scaleVal);
                     } else if (sizespawner !== 0) {
@@ -8381,6 +8827,28 @@ new ButtonInfo({
                 },
                 isTogglable: true,
                 toolTip: "Puts tracers on your right hand. Shows only the nearest player to reduce lag."
+            }),
+            new ButtonInfo({
+                buttonText: "ESP",
+                enableMethod: () => { espEnabled = true; },
+                disableMethod: () => {
+                    espEnabled = false;
+                    for (const key of Object.keys(espObjs)) { try { Destroy(espObjs[key]); } catch (_) {} delete espObjs[key]; }
+                },
+                method: () => { updateEspTick(); },
+                isTogglable: true,
+                toolTip: "Glowing marker on every player in the room, even through walls."
+            }),
+            new ButtonInfo({
+                buttonText: "Name Tag ESP",
+                enableMethod: () => { espNameTagsEnabled = true; },
+                disableMethod: () => {
+                    espNameTagsEnabled = false;
+                    for (const key of Object.keys(espTagObjs)) { try { Destroy(espTagObjs[key]); } catch (_) {} delete espTagObjs[key]; }
+                },
+                method: () => { updateEspTick(); },
+                isTogglable: true,
+                toolTip: "Floating name tag above every player in the room."
             }),
 
         ],
@@ -9404,6 +9872,29 @@ new ButtonInfo({
 				},
 				isTogglable: true,
 				toolTip: "Flings whoever your hand desires. May be broken."
+			}),
+			new ButtonInfo({
+				buttonText: "Crash Gun",
+				method: () => {
+					if (rightGrab) {
+						const gunData = renderGun();
+						const ray = gunData.ray;
+						if (rightTrigger && ray && time > lagGunDelay) {
+							const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), NetPlayer);
+							if (gunTarget && !gunTarget.handle.isNull() && time > lagGunDelay) {
+								if (!playerIsLocal(gunTarget) && (!whitelistEnabled || !whitelistHasPlayer(gunTarget))) {
+									lagGunDelay = time + 2;
+									try { kickPlayer(gunTarget); } catch (_) {}
+									try { gunTarget.method("RPC_Teleport").invoke([0, -9999999, 0]); } catch (_) {}
+									try { gunTarget.method("RPC_Teleport").invoke(new Vector3(-99999999, -99999999, -99999999), identityQuaternion); } catch (_) {}
+									try { gunTarget.method("RPC_AddForce").invoke([0, -99999999, 0]); } catch (_) {}
+								}
+							}
+						}
+					}
+				},
+				isTogglable: true,
+				toolTip: "Crashes whoever you shoot: kick + void teleport."
 			}),
 			new ButtonInfo({
 				buttonText: "Ground Gun",
@@ -15186,6 +15677,155 @@ new ButtonInfo({
           toolTip: "HealthBurstVFX gun"
         }),
 ],
+        // ── Spawn Mods [28] ─────────────────────────────────────────────────
+        [
+            new ButtonInfo({
+                buttonText: "Exit Spawn Mods",
+                method: () => { currentCategory = 0; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Returns you back to the main category."
+            }),
+            new ButtonInfo({
+                buttonText: "Random Color + Scale (all spawns)",
+                enabled: true,
+                enableMethod: () => { spawnLookMode = 1; sendNotification("All spawns get a random color + scale", false); },
+                disableMethod: () => { spawnLookMode = 0; sendNotification("Spawn color/scale off", false); },
+                isTogglable: true,
+                toolTip: "Every item this menu spawns rolls a random hue, saturation and size."
+            }),
+            new ButtonInfo({
+                buttonText: "Fixed Color + Scale (all spawns)",
+                enableMethod: () => { spawnLookMode = 2; sendNotification("All spawns use the fixed color + scale below", false); },
+                disableMethod: () => { spawnLookMode = 0; },
+                isTogglable: true,
+                toolTip: "Uses the hue/sat/scale values below for every spawn."
+            }),
+            new ButtonInfo({
+                buttonText: "Cycle Spawn Hue",
+                method: () => {
+                    spawnLookHue += 0.1; if (spawnLookHue > 1) spawnLookHue -= 1;
+                    sendNotification("Spawn hue: " + spawnLookHue.toFixed(2), false);
+                },
+                isTogglable: false,
+                toolTip: "Fixed-mode hue step."
+            }),
+            new ButtonInfo({
+                buttonText: "Cycle Spawn Saturation",
+                method: () => {
+                    spawnLookSat += 0.1; if (spawnLookSat > 1) spawnLookSat = 0.1;
+                    sendNotification("Spawn saturation: " + spawnLookSat.toFixed(2), false);
+                },
+                isTogglable: false,
+                toolTip: "Fixed-mode saturation step."
+            }),
+            new ButtonInfo({
+                buttonText: "Cycle Spawn Scale",
+                method: () => {
+                    const vals = [1, 0.5, 0.25, 1.5, 2, 3, 5];
+                    let i = vals.indexOf(spawnLookScale); i = (i + 1) % vals.length; spawnLookScale = vals[i];
+                    sendNotification("Spawn scale: " + spawnLookScale, false);
+                },
+                isTogglable: false,
+                toolTip: "Fixed-mode scale step."
+            }),
+            new ButtonInfo({
+                buttonText: "Spawn Selected Item (hold grip)",
+                method: () => {
+                    if (!rightGrab) return;
+                    try {
+                        const pos = safeField(getInstance(), "rightHandTransform")?.method("get_position").invoke();
+                        const rot = safeField(getInstance(), "rightHandTransform")?.method("get_rotation").invoke();
+                        if (typeof itemIDs !== "undefined" && itemIDs.length) spawnItemAsync(itemIDs[currentItemIndex], pos, rot);
+                    } catch (e) { console.error("[SpawnMods]", e); }
+                },
+                isTogglable: true,
+                toolTip: "Spawns the item selected in Item IDs at your right hand."
+            }),
+            new ButtonInfo({
+                buttonText: "Spawn Selected Mob (hold grip)",
+                method: () => {
+                    if (!rightGrab) return;
+                    try {
+                        const pos = safeField(getInstance(), "rightHandTransform")?.method("get_position").invoke();
+                        if (typeof mobIDs !== "undefined" && mobIDs.length && selectedMobEntry) spawnMob(selectedMobEntry.name, pos);
+                    } catch (e) { console.error("[SpawnMods]", e); }
+                },
+                isTogglable: true,
+                toolTip: "Spawns the mob selected in Mob IDs at your right hand."
+            }),
+            new ButtonInfo({
+                buttonText: "Spawn Selected Prefab (hold grip)",
+                method: () => {
+                    if (!rightGrab) return;
+                    try {
+                        const pos = safeField(getInstance(), "rightHandTransform")?.method("get_position").invoke();
+                        if (typeof prefabIDs !== "undefined" && prefabIDs.length) spawnPrefab(selectedPrefabId, pos);
+                    } catch (e) { console.error("[SpawnMods]", e); }
+                },
+                isTogglable: true,
+                toolTip: "Spawns the prefab selected in Prefab IDs at your right hand."
+            }),
+        ],
+        // ── Soundboard [29] ─────────────────────────────────────────────────
+        [
+            new ButtonInfo({
+                buttonText: "Exit Soundboard",
+                method: () => { currentCategory = 0; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Returns you back to the main category."
+            }),
+            new ButtonInfo({
+                buttonText: "How To Use",
+                method: () => {
+                    sbEnsureDir();
+                    sendNotification("Drop .wav files in " + SB_DIR + " on your quest, then Scan, Next, Play.", false, 10);
+                },
+                isTogglable: false,
+                toolTip: "Creates the sounds folder and explains the flow."
+            }),
+            new ButtonInfo({
+                buttonText: "Scan .WAV Files",
+                method: () => { sbScanWavs(); },
+                isTogglable: false,
+                toolTip: "Lists every .wav in your sounds folder (creates the folder if missing)."
+            }),
+            new ButtonInfo({
+                buttonText: "Next .WAV",
+                method: () => {
+                    if (!sbWavFiles.length) sbScanWavs();
+                    if (!sbWavFiles.length) { sendNotification("No .wav files found - drop .wavs in " + SB_DIR, false, 8); return; }
+                    sbWavIndex = (sbWavIndex + 1) % sbWavFiles.length;
+                    sendNotification("Selected: " + sbBasename(sbWavFiles[sbWavIndex]), false);
+                },
+                isTogglable: false,
+                toolTip: "Cycles through the found .wav files."
+            }),
+            new ButtonInfo({
+                buttonText: "Play .WAV (Server Sided)",
+                method: () => { sbPlaySelected(); },
+                isTogglable: false,
+                toolTip: "Plays the selected .wav through your mic recorder - everyone in the room hears it."
+            }),
+            new ButtonInfo({
+                buttonText: "Play .WAV On Repeat",
+                enableMethod: () => { /* plays every 4 s while enabled */ },
+                disableMethod: () => { try { FixMic(); } catch (_) {} },
+                method: () => {
+                    const g: any = (globalThis as any)._sbRepeat;
+                    if (g && time < g) return;
+                    (globalThis as any)._sbRepeat = time + 4;
+                    sbPlaySelected();
+                },
+                isTogglable: true,
+                toolTip: "Replays the selected .wav every 4 seconds."
+            }),
+            new ButtonInfo({
+                buttonText: "Stop / Fix Mic",
+                method: () => { FixMic(); },
+                isTogglable: false,
+                toolTip: "Stops playback and gives your mic back."
+            }),
+        ],
     ];
 
     let buttonMap: Map<string, ButtonInfo> = new Map();
@@ -17119,6 +17759,92 @@ function flingPlayer(player: { method: (arg0: string) => { (): any; new(): any; 
         console.error("[FlingPlayer] Failed:", e);
     }
 }
+
+// ── ESP: markers + name tags on every other player ──────────────────────────
+function espPlayerList(): any[] {
+    if (time - espCacheTime < 0.25 && espCachePlayers.length) return espCachePlayers;
+    espCacheTime = time;
+    const out: any[] = [];
+    try {
+        const all = Il2Cpp.gc.choose(NetPlayer);
+        for (let i = 0; i < all.length; i++) {
+            const p = all[i];
+            try {
+                if (!p || p.isNull() || playerIsLocal(p)) continue;
+                out.push(p);
+            } catch (_) {}
+        }
+    } catch (_) {}
+    espCachePlayers = out;
+    return out;
+}
+
+function espKeyFor(p: any): string {
+    try {
+        const n = getPlayerName(p);
+        if (n && n !== "") return "n:" + n;
+    } catch (_) {}
+    try { return "h:" + p.handle.toString(); } catch (_) { return "h:" + Math.random(); }
+}
+
+function makeEspTag(name: string): any {
+    try {
+        const go = GameObject.new("ESP_NameTag");
+        const tmp = addComponent(go, TextMeshPro);
+        try { tmp.method("set_text").invoke(Il2Cpp.string(name)); } catch (_) {}
+        try { tmp.method("set_fontSize").invoke(2.5); } catch (_) {}
+        try { tmp.method("set_color").invoke([0.2, 1, 0.4, 1]); } catch (_) {}
+        try { tmp.method("set_enableWordWrapping").invoke(false); } catch (_) {}
+        getTransform(go).method("set_localScale").invoke([0.05, 0.05, 0.05]);
+        return go;
+    } catch (e) { console.error("[ESP] tag", e); return null; }
+}
+
+function updateEspTick(): void {
+    if (!espEnabled && !espNameTagsEnabled) return;
+    const seen = new Set<string>();
+    const players = espPlayerList();
+    for (const p of players) {
+        try {
+            if (!p || p.isNull()) continue;
+            const key = espKeyFor(p);
+            seen.add(key);
+            const pos = getTransform(p).method("get_position").invoke();
+            if (!pos) continue;
+            if (espEnabled) {
+                let o = espObjs[key];
+                if (!o || o.isNull?.()) {
+                    o = createObject(zeroVector, identityQuaternion, [0.16, 0.28, 0.16], 3, [0.1, 1, 0.25, 0.4]);
+                    try { Destroy(getComponent(o, BoxCollider)); } catch (_) {}
+                    espObjs[key] = o;
+                }
+                if (o && !o.isNull?.()) getTransform(o).method("set_position").invoke(pos);
+            }
+            if (espNameTagsEnabled) {
+                let t = espTagObjs[key];
+                if (!t || t.isNull?.()) {
+                    t = makeEspTag(getPlayerName(p) || "player");
+                    espTagObjs[key] = t;
+                }
+                if (t && !t.isNull?.()) {
+                    const tagPos = Vector3.field("zeroVector").value;
+                    tagPos.field("x").value = pos.field("x").value;
+                    tagPos.field("y").value = (pos.field("y").value as number) + 0.45;
+                    tagPos.field("z").value = pos.field("z").value;
+                    getTransform(t).method("set_position").invoke(tagPos);
+                }
+            }
+        } catch (_) {}
+    }
+    // remove leftovers from players that left
+    for (const key of Object.keys(espObjs)) {
+        if (!seen.has(key)) { try { Destroy(espObjs[key]); } catch (_) {} delete espObjs[key]; }
+    }
+    for (const key of Object.keys(espTagObjs)) {
+        if (!seen.has(key)) { try { Destroy(espTagObjs[key]); } catch (_) {} delete espTagObjs[key]; }
+    }
+}
+
         function blockBanUserFromPrivateRoom() {
     try {
         const BanUserMethod = AssemblyCSharp.class("AnimalCompany.API.AnimalCompanyAPI").method("BanUserFromPrivateRoom");
@@ -17159,9 +17885,6 @@ function blockKickUserFromPrivateRoom() {
 `);
 }, "main"), 2000);
 })());
-function createSolidPlatform(downPos: number[], arg1: number[], arg2: number[]) {
-    throw new Error("Function not implemented.");
-}
 function setTimeout(callback: () => void, delay: number): any {
     return globalThis.setTimeout(callback, delay);
 }
