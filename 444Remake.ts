@@ -1946,6 +1946,8 @@ let mobOrbitEntries: any[] = [];
 let prefabOrbitEntries: any[] = [];
 let heldSellingMachine: any = null;
 let forceDevModeEnabled = false;
+let forceJoinAnyCodeEnabled = false;
+let forceJoinHooksInstalled = false;
 let mobForceStayEnabled = false;
 let mobSpawnAsyncBroken = false;
 let forceAllStashSlotsEnabled = false;
@@ -11855,26 +11857,41 @@ new ButtonInfo({
             new ButtonInfo({
         buttonText: "Sell All Items",
         method: () => {
-            try {
-                let sold = 0;
-                const machines = Object.method("FindObjectsByType", 1).inflate(ItemSellingMachineController).invoke(0);
-                if (!machines || machines.isNull()) { sendNotification("No selling machines found!", false); return; }
-                for (let mi = 0; mi < machines.length; mi++) {
-                    try {
-                        const machine = machines.get(mi);
-                        if (!machine || machine.isNull()) continue;
-                        const sellMethods = ["SellAll", "SellAllItems", "Sell", "TrySellAll", "DoSell"];
-                        for (const m of sellMethods) {
-                            try { machine.method(m).invoke(); sold++; break; } catch(_) {}
-                        }
-                    } catch(_) {}
+          try {
+            const items = Object.method("FindObjectsOfType").inflate(GBIClass).invoke();
+            if (items) {
+              let count = 0;
+              for (let i = 0; i < items.length; i++) {
+                const item = items.get(i);
+                try {
+                  item.method("RPC_HandleItemSold").invoke();
+                  count++;
+                } catch (e) {
                 }
-                sendNotification("Sold items from " + sold + " machine(s)!", false);
-            } catch(e) { sendNotification("Sell All: " + e, false); }
+              }
+              sendNotification(`Sold ${count} items`, false);
+            }
+          } catch (e) {
+            console.error("Sell all error:", e);
+          }
         },
         isTogglable: false,
-        toolTip: ""
-    }),
+        toolTip: "Instantly sells every item in the world"
+      }),
+      new ButtonInfo({
+        buttonText: "Force Join Any Code",
+        method: () => {
+            forceJoinAnyCodeEnabled = true;
+            installForceJoinHooks();
+            sendNotification("Force Join ON — type any code on the room PC", false);
+        },
+        disableMethod: () => {
+            forceJoinAnyCodeEnabled = false;
+            sendNotification("Force Join OFF", false);
+        },
+        isTogglable: true,
+        toolTip: "Bypasses private-room auth checks while keeping the exact session code (does not public-matchmake)."
+      }),
     new ButtonInfo({
         buttonText: "Save Machine No Limit",
         method: () => {
@@ -25114,6 +25131,54 @@ try {
         };
         console.log("[Fishing/Rare] RPC_GrantClaimItem hooked — always spawns max-size fish");
     } catch(e) { console.error("[Fishing/Rare] RPC_GrantClaimItem hook failed:", e); }
+
+// ── Force Join Any Code ───────────────────────────────────────────────────────
+// The room PC's RoomJoinComputerProgram normally runs CheckAndEnterRoom: a private-room
+// API lookup that rejects unknown / expired / members-only codes. When the toggle is on,
+// OnSubmitCommand skips that lookup and calls EnterRoom(code, ...) directly, so the exact
+// code you typed is used as the session name (no public matchmaking).
+function installForceJoinHooks() {
+    if (forceJoinHooksInstalled) return;
+    forceJoinHooksInstalled = true;
+    try {
+        const RoomJoinProgramClass = AssemblyCSharp.class("AnimalCompany.RoomJoinComputerProgram");
+        const SessionPropertiesClass = AssemblyCSharp.class("AnimalCompany.SessionProperties");
+        const onSubmit = RoomJoinProgramClass.method("OnSubmitCommand", 1);
+        onSubmit.implementation = function (roomCode) {
+            if (!forceJoinAnyCodeEnabled) return invokeInstance(onSubmit, this, roomCode);
+            try {
+                const code = String(roomCode?.content ?? roomCode ?? "").trim();
+                if (!code) return invokeInstance(onSubmit, this, roomCode);
+                let props = null;
+                try { props = this.field("_sessionProperties").value; } catch(_) {}
+                if (!props || props.isNull?.()) {
+                    try {
+                        props = SessionPropertiesClass.alloc();
+                        props.method(".ctor", 0).invoke();
+                        this.field("_sessionProperties").value = props;
+                    } catch(_) {}
+                }
+                if (props && !props.isNull?.()) {
+                    try { props.field("friendlyFireEnabled").value = false; } catch(_) {}
+                    try { props.field("isPublic").value = false; } catch(_) {}
+                    try { props.field("specialEventEnabled").value = false; } catch(_) {}
+                }
+                try { this.field("_joinMessage").value = Il2Cpp.string("Joining " + code + "..."); } catch(_) {}
+                try { this.method("UpdateScreenOutput", 1).invoke(Il2Cpp.string("Joining " + code + "...")); } catch(_) {}
+                this.method("EnterRoom", 4).invoke(Il2Cpp.string(code), false, false, false);
+                console.log("[ForceJoin] EnterRoom(" + code + ") — private-room lookup skipped");
+                sendNotification("[Force Join] " + code, false);
+                return;
+            } catch (e) {
+                console.error("[ForceJoin] EnterRoom: " + e);
+            }
+            return invokeInstance(onSubmit, this, roomCode);
+        };
+        console.log("[ForceJoin] RoomJoinComputerProgram.OnSubmitCommand hooked");
+    } catch (e) {
+        console.error("[ForceJoin] hook failed: " + e);
+    }
+}
 
 console.log([
     "===============================================================",
