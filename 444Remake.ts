@@ -23562,13 +23562,24 @@ new ButtonInfo({
         }));
         buttons[searchCatIndex] = keys;
 
-        // main menu entry
-        buttons[0].push(new ButtonInfo({
+        // main menu entry — first button on page 1 so it's the first thing you see
+        buttons[0].unshift(new ButtonInfo({
             buttonText: "Search",
             method: () => { currentCategory = searchCatIndex; currentPage = 0; },
             isTogglable: false,
             toolTip: "Search mods and item IDs by name."
         }));
+        // shortcut on the Spawning page (Regular Items / Mob Spawn / ... live here)
+        try {
+            if (Array.isArray(buttons[7])) {
+                buttons[7].push(new ButtonInfo({
+                    buttonText: "Search Items",
+                    method: () => { currentCategory = searchCatIndex; currentPage = 0; },
+                    isTogglable: false,
+                    toolTip: "Search mods and item IDs by name."
+                }));
+            }
+        } catch(_) {}
         rebuildButtonMap();
         console.log("[Search] menu ready (" + (keys.length) + " keys)");
     }
