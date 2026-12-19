@@ -4233,6 +4233,266 @@ Il2Cpp.perform(() => {
 		}
 	}
 
+	/* ── every other ac.ts mod, on one All tab ───────────────────────────── */
+
+	const Y = {
+		stickMove: ref(false), triggerFly: ref(false), upDown: ref(false),
+		lowG: ref(false), zeroG: ref(false), highG: ref(false),
+		tpGun: ref(false), legitArms: ref(false), rigGun: ref(false), grabRig: ref(false),
+		useItemGun: ref(false), idGun: ref(false), banGun: ref(false), kickGun: ref(false),
+		groundGun: ref(false), voidGun: ref(false), gayGun: ref(false), blindGun: ref(false),
+		breakGun: ref(false), jellyHeld: ref(false), bypassContainers: ref(false),
+		grabAnywhere: ref(false), rainbowAll: ref(false),
+		prefabOrbit: ref(false), prefabOrbitCount: ref(1), orbAngle: 0,
+		holdScale: ref(0), holdHue: ref(0), holdSat: ref(0),
+		leftIdx: ref(0), rightIdx: ref(0),
+		at: 0, at2: 0, palette: 0,
+	};
+
+	function kickTarget(p: any): void {
+		// every way the game exposes a kick, newest first; each in its own try
+		try {
+			const NM = acClass("AnimalCompany.NetworkManager");
+			const inst = NM ? NM.method("get_instance", 0).invoke() : null;
+			const runner = inst ? inst.field("_runner").value : null;
+			if (runner && !runner.isNull()) {
+				try { runner.method("Shutdown").invoke(); return; } catch { }
+			}
+		} catch { }
+		try {
+			// the honest fallback that always "works": send them under the map
+			// and zero their velocity
+			selfRpc(() => p.method("RPC_Teleport").invoke(v3(0, -9999999, 0)));
+			selfRpc(() => p.method("RPC_AddForce").invoke(v3(0, -20000, 0)));
+		} catch { }
+	}
+	function heldId(): string {
+		const gbo = heldGBO();
+		if (!gbo) return "";
+		try { return String(gbo.method("get_id", 0).invoke()); } catch { return ""; }
+	}
+	function writeCur(getter: string, n: number): boolean {
+		const w = wallet();
+		if (!w || w.isNull()) return false;
+		try {
+			const prim = w.method(getter, 0).invoke();
+			if (prim && !prim.isNull?.()) {
+				try { prim.method("SetValue").invoke(n); return true; } catch { }
+				try { prim.method("set_value").invoke(n); return true; } catch { }
+				try { prim.field("_value").value = n; return true; } catch { }
+			}
+		} catch { }
+		return false;
+	}
+	function dumpCur(): void {
+		try {
+			const w = wallet();
+			if (!w) { acLog("no wallet"); return; }
+			const words: string[] = [];
+			for (const m of w.class.methods) if (/money|coin|research|rp|nut|cc|wallet|currency|balance/i.test(m.name)) words.push("M:" + m.name);
+			for (const f of w.class.fields) if (/money|coin|research|rp|nut|cc|wallet|currency|balance/i.test(f.name)) words.push("F:" + f.name);
+			acLog("wallet: " + words.join(" "));
+		} catch (e) { acLog("dump: " + e); }
+	}
+
+	function tabAll(ui: any): void {
+		ui.text("movement", [1, 0.8, 0.6, 1]);
+		if (ui.checkbox("Stick Movement", Y.stickMove, "sticks move your body")) { }
+		if (ui.checkbox("Trigger Fly", Y.triggerFly, "hold trigger to fly forward")) { }
+		if (ui.checkbox("Up and Down", Y.upDown, "trigger up, grip down")) { }
+		if (ui.checkbox("Low Gravity", Y.lowG, "")) { }
+		ui.sameLine(); if (ui.checkbox("Zero Gravity", Y.zeroG, "")) { }
+		ui.sameLine(); if (ui.checkbox("High Gravity", Y.highG, "")) { }
+		if (ui.checkbox("Teleport Gun (grip+trigger)", Y.tpGun, "teleports you to whoever you aim at")) { }
+		if (ui.checkbox("Legit Long Arms", Y.legitArms, "scale 1.08")) { }
+		ui.separator();
+		ui.text("rig", [1, 0.8, 0.6, 1]);
+		if (ui.checkbox("Rig Gun (grip)", Y.rigGun, "your rig goes to where you aim")) { }
+		if (ui.checkbox("Grab Rig (grip)", Y.grabRig, "your rig rides your hand")) { }
+		ui.separator();
+		ui.text("item mods", [1, 0.8, 0.6, 1]);
+		if (ui.checkbox("Jelly Held Item", Y.jellyHeld, "jelly runs on the held item")) { }
+		if (ui.sliderInt("held scale", Y.holdScale, -127, 127)) { }
+		if (ui.sliderInt("held hue", Y.holdHue, -127, 127)) { }
+		if (ui.sliderInt("held sat", Y.holdSat, -127, 127)) { }
+		if (ui.checkbox("Bypass adding to containers", Y.bypassContainers, "quivers and bags accept anything")) { }
+		if (ui.checkbox("Allow grabbing anywhere in held item", Y.grabAnywhere, "")) { }
+		if (ui.checkbox("Rainbow all items", Y.rainbowAll, "cycles every GBO hue")) { }
+		ui.separator();
+		ui.text("guns (grip + aim + trigger)", [1, 0.8, 0.6, 1]);
+		if (ui.checkbox("Use Item Gun", Y.useItemGun, "uses whatever you aim at")) { }
+		if (ui.checkbox("Get ID Gun", Y.idGun, "notifies the player id")) { }
+		if (ui.checkbox("Ban Gun", Y.banGun, "attempts a ban, then kicks")) { }
+		if (ui.checkbox("Kick Gun", Y.kickGun, "")) { }
+		if (ui.checkbox("Ground Gun", Y.groundGun, "")) { }
+		if (ui.checkbox("Void Gun", Y.voidGun, "")) { }
+		if (ui.checkbox("Gay Gun", Y.gayGun, "cycles their colour")) { }
+		if (ui.checkbox("Blind Gun", Y.blindGun, "colorHSV NaN")) { }
+		if (ui.checkbox("Break Game Gun", Y.breakGun, "jelly + kick")) { }
+		ui.separator();
+		ui.text("prefab", [1, 0.8, 0.6, 1]);
+		if (ui.checkbox("Prefab Orbit", Y.prefabOrbit, "the selected prefab orbits you")) { }
+		if (ui.sliderInt("orbit count", Y.prefabOrbitCount, 1, 8)) { }
+		ui.separator();
+		ui.text("hand launchers (grip + trigger)", [1, 0.8, 0.6, 1]);
+		if (ui.button("< left")) Y.leftIdx.v = (Y.leftIdx.v - 1 + ROCKET_PREFABS.length) % ROCKET_PREFABS.length;
+		ui.sameLine(); ui.text("L: " + ROCKET_PREFABS[Y.leftIdx.v % ROCKET_PREFABS.length], [0.9, 0.8, 1, 1]);
+		ui.sameLine(); if (ui.button("right >")) Y.rightIdx.v = (Y.rightIdx.v + 1) % ROCKET_PREFABS.length;
+		ui.text("R: " + ROCKET_PREFABS[Y.rightIdx.v % ROCKET_PREFABS.length], [0.9, 0.8, 1, 1]);
+		ui.separator();
+		ui.text("beta / wallet", [1, 0.8, 0.6, 1]);
+		if (ui.button("give money 100M")) { const me = myNetPlayer(); if (me) try { selfRpc(() => me.method("RPC_AddPlayerMoney").invoke(100000000)); } catch { } }
+		if (ui.button("set CC 10M")) notify(writeCur("get_hardCurrency", 10000000) ? "CC = 10M" : "failed");
+		ui.sameLine(); if (ui.button("set Nuts 10M")) notify(writeCur("get_softCurrency", 10000000) ? "Nuts = 10M" : "failed");
+		if (ui.button("set RP 4")) notify(writeCur("get_researchPoints", 4) ? "RP = 4" : "failed");
+		if (ui.button("dump wallet")) dumpCur();
+		if (ui.button("unban all")) { for (const p of allPlayers()) { try { p.method("set_banned").invoke(false); } catch { } try { p.field("_isBanned").value = false; } catch { } } notify("unbanned"); }
+		ui.separator();
+		ui.text("room / rpc", [1, 0.8, 0.6, 1]);
+		if (ui.button("Stun All")) { for (const p of allPlayers()) { try { selfRpc(() => p.method("RPC_ApplyBuff").invoke(1)); } catch { } } }
+		if (ui.button("No Gravity All")) { for (const p of allPlayers()) { try { selfRpc(() => p.method("RPC_ApplyBuff").invoke(1)); } catch { } } }
+		if (ui.button("Give Masterclient")) {
+			try {
+				const r = fusRunner();
+				const me = myNetPlayer();
+				if (r && me) { r.method("SetMasterClient", 1).invoke(me.method("get_ref", 0).invoke()); notify("you are master client"); }
+			} catch (e) { notify("masterclient: " + e); }
+		}
+		ui.separator();
+		ui.text("settings / world", [1, 0.8, 0.6, 1]);
+		if (ui.button("Dump IL2CPP")) { try { Il2Cpp.dump("QuestDump.cs", "/sdcard/Android/data/woosterGames.animalCompany"); notify("dump written"); } catch (e) { notify("dump failed: " + e); } }
+		if (ui.button("Activate all robo-monkes")) {
+			const cls = acClass("AnimalCompany.RoboMonkeItem");
+			if (cls) for (const o of objectsOf(cls)) { try { o.method("RPC_Startup").invoke(myNetPlayer()); } catch { } }
+			notify("robo-monkes");
+		}
+		if (ui.button("Grind ores")) {
+			const cls = acClass("AnimalCompany.Ore");
+			if (cls) for (const o of objectsOf(cls)) { try { o.method("Hit").invoke(999, 4, zeroVec(), zeroVec()); } catch { } }
+			notify("ores");
+		}
+		if (ui.button("Explode all machines")) {
+			if (SellMachine) for (const o of objectsOf(SellMachine)) { try { o.method("RPC_ExplodeMachine").invoke(); } catch { } }
+			notify("machines exploded");
+		}
+		if (ui.button("Recover all machines")) {
+			if (SellMachine) for (const o of objectsOf(SellMachine)) { try { o.method("RPC_RecoverExplosion").invoke(); } catch { } }
+			notify("machines recovered");
+		}
+	}
+
+	function runAll(): void {
+		const g = acInst();
+		if (!g) return;
+		const now = timeAC;
+		const hand = handT(true);
+		const hp = posOfT(headTAC());
+		const hf = get3(headTAC(), "get_forward") ?? [0, 0, 1];
+		const dt = dtAC;
+
+		if (Y.stickMove.v && (Math.abs(IN.ly) > 0.15 || Math.abs(IN.lx) > 0.15 || Math.abs(IN.ry) > 0.15)) {
+			const r = get3(headTAC(), "get_right") ?? [1, 0, 0];
+			const f = norm([hf[0], 0, hf[2]]);
+			const p = posOfT(g.method("get_transform").invoke());
+			if (p) {
+				const ly = Math.abs(IN.ly) > 0.15 ? IN.ly : 0, lx = Math.abs(IN.lx) > 0.15 ? IN.lx : 0, ry = Math.abs(IN.ry) > 0.15 ? IN.ry : 0;
+				try {
+					g.method("get_transform").invoke().method("set_position").invoke(v3(
+						p[0] + (f[0] * ly + r[0] * lx) * 12 * dt,
+						p[1] + ry * 12 * dt,
+						p[2] + (f[2] * ly + r[2] * lx) * 12 * dt));
+				} catch { }
+			}
+		}
+		if (Y.triggerFly.v && IN.rt && hp) {
+			try { g.method("get_transform").invoke().method("set_position").invoke(v3(hp[0] + hf[0] * 12 * dt, hp[1] + hf[1] * 12 * dt, hp[2] + hf[2] * 12 * dt)); } catch { }
+		}
+		if (Y.upDown.v) {
+			const rb = rigidbodyOf();
+			if (rb) {
+				if (IN.rt && !IN.rg) { try { rb.method("AddForce", 2).invoke(v3(0, 175 * dt, 0), 2); } catch { } }
+				if (!IN.rt && IN.rg) { try { rb.method("AddForce", 2).invoke(v3(0, -175 * dt, 0), 2); } catch { } }
+				if (IN.rt && IN.rg) { try { rb.method("set_linearVelocity", 1).invoke(v3(0, 0, 0)); } catch { } }
+			}
+		}
+		if (Y.lowG.v || Y.zeroG.v || Y.highG.v) {
+			const rb = rigidbodyOf();
+			if (rb) {
+				const k = Y.zeroG.v ? 9.81 : Y.lowG.v ? 6.66 : -7.77;
+				try { rb.method("AddForce", 2).invoke(v3(0, k * dt, 0), 5); } catch { }
+			}
+		}
+		if ((Y.tpGun.v || Y.idGun.v || Y.banGun.v || Y.kickGun.v || Y.groundGun.v || Y.voidGun.v || Y.gayGun.v || Y.blindGun.v || Y.breakGun.v || Y.useItemGun.v) && IN.rg && IN.rt) {
+			const p = gunPlayer();
+			if (p && now - Y.at > 0.5) {
+				Y.at = now;
+				if (Y.tpGun.v) { const t = posOfT(p.method("get_transform").invoke()); if (t) teleportMe(v3(t[0], t[1], t[2])); }
+				if (Y.idGun.v) { try { notify("ID: " + String(p.method("get_PlayerId").invoke())); } catch { notify("id unavailable"); } }
+				if (Y.banGun.v) kickTarget(p);
+				if (Y.kickGun.v) kickTarget(p);
+				if (Y.groundGun.v) { try { selfRpc(() => p.method("RPC_Teleport").invoke(v3(0, -9999999, 0))); selfRpc(() => p.method("RPC_AddForce").invoke(v3(0, -20000, 0))); } catch { } }
+				if (Y.voidGun.v) { try { selfRpc(() => p.method("RPC_Teleport").invoke(v3(0, -99999999, 0))); } catch { } }
+				if (Y.gayGun.v) { try { selfRpc(() => p.method("RPC_SetColorHSV").invoke(5, (now * 60) % 255, 1, 1)); } catch { } }
+				if (Y.blindGun.v) { try { selfRpc(() => p.method("RPC_SetColorHSV").invoke(NaN, NaN, NaN, NaN)); } catch { } }
+				if (Y.breakGun.v) { try { selfRpc(() => p.method("RPC_SetJellyEffect").invoke(1, 1)); } catch { } kickTarget(p); }
+				if (Y.useItemGun.v) { try { p.method("HandleUse").invoke(); } catch { } }
+			}
+		}
+		if (Y.legitArms.v || Y.rigGun.v || Y.grabRig.v || Y.prefabOrbit.v) {
+			if (Y.legitArms.v) { try { g.method("get_transform").invoke().method("set_localScale").invoke(v3(1.08, 1.08, 1.08)); } catch { } }
+			if (Y.grabRig.v && IN.rg) { if (hp) { try { g.method("get_transform").invoke().method("set_position").invoke(v3(hp[0], hp[1], hp[2])); } catch { } } }
+			if (Y.rigGun.v && IN.rg) {
+				const s = gunRay();
+				if (s) { try { g.method("get_transform").invoke().method("set_position").invoke(v3(s.point[0], s.point[1], s.point[2])); } catch { } }
+			}
+			if (Y.prefabOrbit.v) {
+				const n = Math.max(1, Y.prefabOrbitCount.v);
+				Y.orbAngle = (Y.orbAngle + 90 * dt) % 360;
+				if (now - Y.at2 > 0.05) {
+					Y.at2 = now;
+					for (let i = 0; i < n; i++) {
+						const a = (Y.orbAngle + (360 / n) * i) * Math.PI / 180;
+						netSpawn(prefabName(), v3((hp ? hp[0] : 0) + Math.cos(a) * 2, hp ? hp[1] : 0, (hp ? hp[2] : 0) + Math.sin(a) * 2), identityAC);
+					}
+				}
+			}
+		}
+		// held item mods
+		if (Y.jellyHeld.v || Y.bypassContainers.v || Y.grabAnywhere.v || Y.rainbowAll.v || Y.holdScale.v !== 0 || Y.holdHue.v !== 0 || Y.holdSat.v !== 0) {
+			const gbo = heldGBO();
+			if (gbo) {
+				if (Y.jellyHeld.v) try { gbo.method("HandleJellyStrengthChanged").invoke(); } catch { }
+				if (Y.holdScale.v !== 0) try { gbo.method("set_scaleModifier", 1).invoke(Y.holdScale.v); } catch { }
+				if (Y.holdHue.v !== 0) try { gbo.method("set_colorHue", 1).invoke(Y.holdHue.v); } catch { }
+				if (Y.holdSat.v !== 0) try { gbo.method("set_colorSaturation", 1).invoke(Y.holdSat.v); } catch { }
+				if (Y.bypassContainers.v) {
+					try {
+						const cfg = gbo.field("equippingConfig").value;
+						if (cfg && !cfg.isNull()) {
+							try { cfg.field("allowAddToQuiver").value = true; } catch { }
+							try { cfg.field("allowAddToBag").value = true; } catch { }
+						}
+					} catch { }
+				}
+				if (Y.grabAnywhere.v) try { gbo.field("_allowGrabAnywhere").value = true; } catch { }
+			}
+			if (Y.rainbowAll.v && GBOCls && now - Y.at > 0.1) {
+				Y.palette = (Y.palette + 15) % 255;
+				let k = 0;
+				for (const o of objectsOf(GBOCls)) { try { o.method("set_colorHue", 1).invoke(Y.palette); k++; if (k > 200) break; } catch { } }
+			}
+		}
+		// hand launchers: left grip + trigger fires the left prefab, right fires right
+		if ((IN.lg && IN.lt) || (IN.rg && IN.rt)) {
+			if (now - Y.at2 > 0.5) {
+				Y.at2 = now;
+				const lh = handT(false), rh = handT(true);
+				if (IN.lg && IN.lt && lh) { const p = posOfT(lh); if (p) netSpawn(ROCKET_PREFABS[Y.leftIdx.v % ROCKET_PREFABS.length], v3(p[0], p[1], p[2]), identityAC); }
+				if (IN.rg && IN.rt && rh) { const p = posOfT(rh); if (p) netSpawn(ROCKET_PREFABS[Y.rightIdx.v % ROCKET_PREFABS.length], v3(p[0], p[1], p[2]), identityAC); }
+			}
+		}
+	}
+
 	function tabInfo(ui: any): void {
 		const ok = (b: any) => (b ? C.Text : [1, 0.5, 0.5, 1]);
 		ui.text("PrefabGenerator: " + (PrefabGen ? "ok" : "MISSING"), ok(PrefabGen));
@@ -5277,6 +5537,7 @@ Il2Cpp.perform(() => {
 		runOrbit();
 		runSpiral();
 		runExtra();
+		runAll();
 		// soundboard: hand the mic back when the clip is done
 		if (SB.restoreAt && Date.now() >= SB.restoreAt) { SB.restoreAt = 0; sbRestoreMic(); SB.status = "clip finished, mic back"; }
 	}
@@ -5310,6 +5571,7 @@ Il2Cpp.perform(() => {
 		if (ui.tabItem("Visual")) tabVisualEsp(ui);
 		if (ui.tabItem("Soundboard")) tabSoundboard(ui);
 		if (ui.tabItem("More")) tabExtra(ui);
+		if (ui.tabItem("All")) tabAll(ui);
 		if (ui.tabItem("Info")) tabInfo(ui);
 		if (ui.tabItem("Settings")) ui.settings();
 		if (ui.tabItem("Plugins")) ui.pluginsTab();

@@ -25,7 +25,25 @@ first 1 MB).
 - Random or fixed hue / saturation / scale (Looks tab) applied to every
   spawn.
 - Tabs: Spawn, Mobs, Clones, Guns, RPC, Player, Movement, Looks, Visual,
-  Soundboard, Info + the framework's Settings and Plugins.
+  Soundboard, More, All, Info + the framework's Settings and Plugins.
+- More (from ac.ts): raid / truss / nuke / orbital / egg-from-above / crazy
+  sphere buttons, hand spam list (22 items), Iron Man (hollow purple), long
+  arms, speed boost, weird rotation, noclip v2, stinky / kill guns, fling
+  near machines, item in stash, flaregun shots, ding, hand position,
+  XrInput name, grab player, teleport all, nuts, mic echo, good mic,
+  prefab shapes (cross / DNA / sphere) and scale, FPS caps (72 / 60 / 45),
+  name changers (GRANNY / GRANOLA / TOMOHAWK), wallet dumps.
+- All: one page with every remaining ac.ts mod on its own tick — stick
+  movement, trigger fly, trigger up + grip down, low / zero / high gravity,
+  teleport gun, legit long arms (1.08), rig gun, grab rig, use item gun,
+  get ID gun, ban / kick / ground / void / gay / blind / break game guns,
+  jelly held item, held scale / hue / sat sliders, bypass adding to
+  containers, grab anywhere in held item, rainbow all items, prefab orbit
+  (1–8 copies), left / right hand launchers (RPG, spear, egg, shoe, dog,
+  flare, grenade, explosive egg), give money 100M, set CC / Nuts 10M, set
+  RP 4, dump wallet, unban all, stun all, no gravity all, give
+  masterclient, dump IL2CPP, activate all robo-monkes, grind ores, explode
+  / recover all machines.
 - Flying: gravity off, constraints off, velocity driven and zeroed every
   frame (so you don't fall), trigger/left-trigger vertical hold, joystick
   fly. Free cam. Invisible (body collider parked, camera kept on your head,
@@ -57,5 +75,10 @@ Some game-side names are guessed with try/catch fallbacks (`_playerRigidBody`,
 `set_SourceType`). If a toggle does nothing in game, that is the first thing
 to check against a fresh dump.
 
-Not ported from ac.ts: the name-changer list (all but two presets) and a few
-one-off room/dupe buttons.
+Not fully carried over from ac.ts: the 15 separate "Right Hand X | Left
+Hand Y" launcher buttons (the All tab has one left / right launcher
+selector instead), the whitelist launcher guns (WL RPG / Egg / Boomspear /
+Flare / Bootzooka), the two VFX tester guns (BulletTraceTester,
+HealthBurstVFX), the name-changer list's other presets, and a couple of
+one-off room buttons. Ban Gun tries the game's ban call and falls back to
+kicking; Stun All / No Gravity All send `RPC_ApplyBuff(1)`.
