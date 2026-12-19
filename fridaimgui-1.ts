@@ -2563,11 +2563,22 @@ Il2Cpp.perform(() => {
 	/* ── player / rig access ─────────────────────────────────────────────── */
 
 	function acInst(): any {                                  // GorillaLocomotion instance
+		if (!GTPlayerCls) return null;
 		try {
-			const f = GTPlayerCls.fields.find((x: any) => x.name.toLowerCase().includes("instance"));
-			const v = f ? f.value : null;
-			return v && !v.isNull() ? v : null;
-		} catch { return null; }
+			// the singleton field first, then a static getter, then Camera.main's
+			// parent - one of the three is there in every build of this game
+			const f = GTPlayerCls.fields.find((x: any) => !x.isStatic && x.name.toLowerCase().includes("instance"));
+			if (f) { const v = f.value; if (v && !v.isNull()) return v; }
+		} catch { }
+		try {
+			const v = GTPlayerCls.method("get_instance", 0).invoke();
+			if (v && !v.isNull()) return v;
+		} catch { }
+		try {
+			const sf = GTPlayerCls.fields.find((x: any) => x.isStatic && x.name.toLowerCase().includes("instance"));
+			if (sf) { const v = sf.value; if (v && !v.isNull()) return v; }
+		} catch { }
+		return null;
 	}
 	function acField(obj: any, name: string): any {
 		try {
@@ -3139,6 +3150,7 @@ Il2Cpp.perform(() => {
 			if (dataOff + dataLen > bytes.length) dataLen = bytes.length - dataOff;
 			const ch = Math.max(1, fmt.channels | 0), bits = fmt.bits | 0, fmtTag = fmt.format | 0;
 			const bytesPer = bits >> 3;
+			if (bytesPer < 1) { SB.status = "unsupported wav bit depth: " + bits; return null; }
 			const frames = Math.floor(dataLen / (bytesPer * ch));
 			const out = new Float32Array(frames * ch);
 			for (let f = 0; f < frames; f++) {
@@ -3406,10 +3418,12 @@ Il2Cpp.perform(() => {
 	}
 	function cycleItem(d: number): void {
 		AC.itemIndex = (AC.itemIndex + d + ITEMS.length * 8) % ITEMS.length;
+		ITEMS_INDEX.v = AC.itemIndex;                           // keep the combo in step
 		notify("item: " + ITEMS[AC.itemIndex]);
 	}
 	function cycleMob(d: number): void {
 		AC.mobIndex = (AC.mobIndex + d + MOBS.length * 8) % MOBS.length;
+		MOB_INDEX.v = AC.mobIndex;
 		notify("mob: " + MOBS[AC.mobIndex].name);
 	}
 
@@ -3797,8 +3811,8 @@ Il2Cpp.perform(() => {
 			ui.text("drop .wav files into the folder above, then hit rescan", [0.6, 0.6, 0.6, 1]);
 		} else {
 			ui.text("playing: " + (SB.files[SB.index] ?? "").split("/").pop(), [1, 0.85, 0.6, 1]);
-			if (ui.button("< prev")) { SB.index = (SB.index - 1 + SB.files.length) % SB.files.length; }
-			ui.sameLine(); if (ui.button("next >")) { SB.index = (SB.index + 1) % SB.files.length; }
+			if (ui.button("< prev")) { SB.index = (SB.index - 1 + SB.files.length) % SB.files.length; SB_INDEX.v = SB.index; }
+			ui.sameLine(); if (ui.button("next >")) { SB.index = (SB.index + 1) % SB.files.length; SB_INDEX.v = SB.index; }
 			ui.sameLine(); if (ui.button("play")) notify(sbPlay());
 			ui.sameLine(); if (ui.button("stop")) { sbStop(); notify("stopped"); }
 			if (ui.combo("Clip", SB_INDEX, SB.files.map((f) => f.split("/").pop() ?? f))) SB.index = SB_INDEX.v;
@@ -3896,6 +3910,18 @@ Il2Cpp.perform(() => {
 		if (ui.button("egg from above")) nukeSpawn(2);
 		ui.sameLine(); if (ui.button("crazy sphere bomb")) nukeSpawn(3);
 		if (ui.button("spawn copy of held item")) spawnCopyHeld();
+		if (ui.button("Hollow Purple")) hollowPurple();
+		if (ui.button("WL launcher gun (aim at a whitelisted player)")) wlLauncher();
+		if (ui.button("VFX: play selected id at the crosshair")) {
+			const g = gunRay();
+			const p = g ? g.point : null;
+			const pm = acClass("AnimalCompany.ParticleManager");
+			if (p && pm) { try { pm.method("PlayVFX", 2).invoke(curVfx, v3(p[0], p[1], p[2])); notify("vfx " + curVfx); } catch (e) { notify("vfx failed: " + e); } }
+			else notify("no aim point / no ParticleManager");
+		}
+		if (ui.button("vfx id -")) curVfx = Math.max(0, curVfx - 1);
+		ui.sameLine(); ui.text("vfx id: " + curVfx, [0.9, 0.9, 0.7, 1]);
+		ui.sameLine(); if (ui.button("vfx id +")) curVfx = Math.min(255, curVfx + 1);
 		if (ui.button("no gravity: held item")) setHeldGravity(false);
 		ui.sameLine(); if (ui.button("restore gravity")) setHeldGravity(true);
 		if (ui.button("scale all items")) scaleAll(1.0);
@@ -4094,6 +4120,24 @@ Il2Cpp.perform(() => {
 		notify("prefab scale (" + n + " objects)");
 	}
 	let _xat = 0;
+	let curVfx = 6;
+	function hollowPurple(): void {
+		const pos = posOfT(handT(true)) ?? posOfT(headTAC());
+		if (!pos) return;
+		const f = get3(headTAC(), "get_forward") ?? [0, 0, 1];
+		spawnItem("item_metal_ball", v3(pos[0] - f[0] * 0.4, pos[1] + 0.3, pos[2] - f[2] * 0.4));
+		spawnItem("item_metal_ball", v3(pos[0] + f[0] * 0.4, pos[1] + 0.3, pos[2] + f[2] * 0.4));
+		notify("hollow purple");
+	}
+	function wlLauncher(): void {
+		const g = gunRay();
+		if (!g || !g.player) { notify("aim at a player first"); return; }
+		const p = posOfT(g.player.method("get_transform").invoke());
+		if (!p) return;
+		const name = ROCKET_PREFABS[X.hsIdx.v % ROCKET_PREFABS.length];
+		netSpawn(name, v3(p[0], p[1] + 1.2, p[2]), identityAC);
+		notify(name + " at " + playerName(g.player));
+	}
 	function runExtra(): void {
 		if (!acInst()) return;
 		const now = timeAC;
@@ -4181,7 +4225,11 @@ Il2Cpp.perform(() => {
 		// fps cap
 		if (X.fps.v > 0 && now - X.fpsAt > 1 / X.fps.v) {
 			X.fpsAt = now;
-			try { const T = asmCore.tryClass("System.Threading.Thread"); T.method("Sleep", 1).invoke(1); } catch { }
+			try {
+				// Thread lives in mscorlib, not UnityEngine.CoreModule
+				const T = Il2Cpp.corlib.tryClass("System.Threading.Thread");
+				if (T) T.method("Sleep", 1).invoke(Math.max(1, Math.floor(1000 / X.fps.v) - 4));
+			} catch { }
 		}
 	}
 
