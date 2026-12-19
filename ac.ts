@@ -39,7 +39,48 @@ const AssemblyCSharp = Il2Cpp.domain.assembly("AnimalCompany").image;
 const Quaternion = UnityEngine.class("UnityEngine.Quaternion");
 const identityQuaternion = Quaternion.field("identityQuaternion").value;
 
-const PrefabGen = AssemblyCSharp.class("AnimalCompany.PrefabGenerator");
+const PrefabGenClass: any = AssemblyCSharp.class("AnimalCompany.PrefabGenerator");
+
+// PrefabGenerator is a singleton — SpawnItem / SpawnItemAsync / SpawnMob /
+// GetItemPrefab are instance methods. frida-il2cpp-bridge refuses to invoke a
+// non-static method obtained from a Class ("cannot invoke non-static method
+// ... as it must be invoked through a Il2Cpp.Object, not a Il2Cpp.Class"), so
+// every PrefabGen.method(...).invoke(...) in this file used to throw into a
+// silent catch. This facade hands out the instance-bound method if there is
+// one, and falls back to the class for real static methods.
+function prefabGenInst(): any {
+    for (const name of ["_instance", "instance", "_Instance", "Instance"]) {
+        try {
+            const i = PrefabGenClass.field(name).value;
+            if (i && !i.isNull?.()) return i;
+        } catch (_) {}
+    }
+    try {
+        const i = PrefabGenClass.method("get_instance").invoke();
+        if (i && !i.isNull?.()) return i;
+    } catch (_) {}
+    try {
+        for (const f of PrefabGenClass.fields) {
+            if (!f.isStatic) continue;
+            if (String(f.type?.name ?? "").indexOf("PrefabGenerator") < 0) continue;
+            try { const v = f.value; if (v && !v.isNull?.()) return v; } catch (_) {}
+        }
+    } catch (_) {}
+    return null;
+}
+const PrefabGen: any = {
+    field: (name: string) => PrefabGenClass.field(name),
+    method: (name: string, parameterCount: number = -1) => {
+        try {
+            const inst = prefabGenInst();
+            if (inst) {
+                const m = inst.tryMethod(name, parameterCount);
+                if (m) return m;
+            }
+        } catch (_) {}
+        return PrefabGenClass.method(name, parameterCount);
+    },
+};
 Il2Cpp.$config.exports = {
 	il2cpp_init: () => Il2Cpp.module.findExportByName("RHPGdFlDpeV"),
 	il2cpp_init_utf16: () => Il2Cpp.module.findExportByName("ZqZFrrMIfXn"),
@@ -1732,7 +1773,6 @@ setTimeout(() => Il2Cpp.perform(() => {
     const GBIClass = AssemblyCSharp.class("AnimalCompany.GrabbableItem");
     const GIECClass = AssemblyCSharp.class("AnimalCompany.GameplayItemEquippingConfig");
     const NetPlayer = AssemblyCSharp.class("AnimalCompany.NetPlayer");
-    const PrefabGen = AssemblyCSharp.class("AnimalCompany.PrefabGenerator");
     const SFXManager = AssemblyCSharp.class("AnimalCompany.SFXManager")
 	const DamageSourceInfoClass = AssemblyCSharp.class("AnimalCompany.DamageSourceInfo");
 
