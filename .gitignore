@@ -1,0 +1,3 @@
+# local syntax check, no game needed
+node_modules/
+*.js

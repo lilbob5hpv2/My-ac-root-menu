@@ -1,0 +1,10 @@
+{
+  "name": "ac-root-menu",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit -p tsconfig.check.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}
