@@ -3051,7 +3051,7 @@ Il2Cpp.perform(() => {
 				if (r) {
 					const mat = r.method("get_material").invoke();
 					if (cubeMat.shader && !cubeMat.shader.isNull()) mat.method("set_shader").invoke(cubeMat.shader);
-					mat.method("set_color").invoke(col(color[0], color[1], color[2], color[3]));
+					mat.method("set_color").invoke(col(color));
 				}
 			} catch { }
 			return keep(go);

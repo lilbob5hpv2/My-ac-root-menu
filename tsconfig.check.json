@@ -11,5 +11,5 @@
     "noImplicitAny": false,
     "allowJs": false
   },
-  "files": ["fridaimgui-1.ts"]
+  "files": ["frida-globals.d.ts", "fridaimgui-1.ts"]
 }
