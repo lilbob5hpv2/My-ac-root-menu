@@ -66,6 +66,13 @@ function prefabGenInst(): any {
             try { const v = f.value; if (v && !v.isNull?.()) return v; } catch (_) {}
         }
     } catch (_) {}
+    try {
+        const all = Il2Cpp.gc.choose(PrefabGenClass);
+        for (let i = 0; i < all.length; i++) {
+            const o = all[i];
+            if (o && !o.isNull?.()) return o;
+        }
+    } catch (_) {}
     return null;
 }
 const PrefabGen: any = {
@@ -15889,6 +15896,46 @@ new ButtonInfo({
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
                 toolTip: "Returns you back to the main category."
+            }),
+            new ButtonInfo({
+                buttonText: "Spawn Diagnostic",
+                method: () => {
+                    const out: string[] = [];
+                    let inst: any = null;
+                    try { inst = prefabGenInst(); } catch (e) { out.push("inst err " + String(e).slice(0, 40)); }
+                    out.push(inst ? "inst ok" : "NO inst");
+                    for (const n of ["GetItemPrefab", "SpawnItem", "SpawnItemAsync"]) {
+                        const list: string[] = [];
+                        try {
+                            for (const m of PrefabGenClass.methods) {
+                                if (m.name !== n) continue;
+                                list.push(m.parameterCount + (m.isStatic ? "s" : "i"));
+                            }
+                        } catch (_) {}
+                        out.push(n + "(" + list.join(",") + ")");
+                    }
+                    try {
+                        const p = PrefabGen.method("GetItemPrefab", 1).invoke(Il2Cpp.string("item_goop"));
+                        out.push("prefab " + (p && !p.isNull?.() ? "ok" : "null"));
+                    } catch (e) { out.push("prefab throw: " + String(e).slice(0, 60)); }
+                    const line = out.join(" | ");
+                    console.log("[SpawnDiag] " + line);
+                    sendNotification("[Spawn] " + line, false, 15);
+                },
+                isTogglable: false,
+                toolTip: "Shows what the spawner sees: instance, overloads, prefab lookup."
+            }),
+            new ButtonInfo({
+                buttonText: "Test Spawn item_goop (hold grip)",
+                method: () => {
+                    if (!rightGrab) return;
+                    const pos = safeField(getInstance(), "rightHandTransform")?.method("get_position").invoke();
+                    const rot = safeField(getInstance(), "rightHandTransform")?.method("get_rotation").invoke();
+                    const r = spawnItemAsync("item_goop", pos, rot);
+                    sendNotification(r ? "test spawn ok" : "test spawn returned null", false);
+                },
+                isTogglable: true,
+                toolTip: "Spawns a goop at your right hand as a test of the spawn path."
             }),
             new ButtonInfo({
                 buttonText: "Random Color + Scale (all spawns)",
