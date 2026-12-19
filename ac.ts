@@ -15126,7 +15126,7 @@ new ButtonInfo({
                 buttonText: "Spawn Mob",
                 method: () => {
                     const handTransform = safeField(getInstance(), "rightHandTransform");
-                    const spawnPressed = rightSecondary && rightGrab;
+                    const spawnPressed = rightGrab;
                     if (!spawnPressed) {
                         mobSpawnButtonLatched = false;
                         return;
@@ -15152,7 +15152,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: true,
-                toolTip: "Spawns one mob at your right hand per grip + B press."
+                toolTip: "Hold right grip to spawn one mob at your right hand."
             }),
             new ButtonInfo({
                 buttonText: "Spawn Mob Gun",
@@ -15998,11 +15998,11 @@ new ButtonInfo({
                     if (!rightGrab) return;
                     try {
                         const pos = safeField(getInstance(), "rightHandTransform")?.method("get_position").invoke();
-                        if (typeof mobIDs !== "undefined" && mobIDs.length && selectedMobEntry) spawnMob(selectedMobEntry.name, pos);
+                        if (typeof mobIDs !== "undefined" && mobIDs.length && selectedMobEntry) spawnMobAtPos(selectedMobEntry, pos, identityQuaternion);
                     } catch (e) { console.error("[SpawnMods]", e); }
                 },
                 isTogglable: true,
-                toolTip: "Spawns the mob selected in Mob IDs at your right hand."
+                toolTip: "Hold right grip to spawn the mob selected in Mob IDs at your right hand."
             }),
             new ButtonInfo({
                 buttonText: "Spawn Selected Prefab (hold grip)",
