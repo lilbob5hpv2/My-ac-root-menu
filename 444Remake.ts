@@ -1948,6 +1948,7 @@ let heldSellingMachine: any = null;
 let forceDevModeEnabled = false;
 let forceJoinAnyCodeEnabled = false;
 let forceJoinHooksInstalled = false;
+let rpcBlockerEnabled = true;
 let mobForceStayEnabled = false;
 let mobSpawnAsyncBroken = false;
 let forceAllStashSlotsEnabled = false;
@@ -5055,6 +5056,71 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
     let lockTarget = null;
     let GunPointer = null;
     let GunLine = null;
+    function renderMenuButtonObj(textRootObject: any, buttonData: any, pos: any, scale: any, textSize: any, outline: number = 0.07) {
+        const button = createObject(pos, identityQuaternion, scale, 3, buttonData.enabled ? buttonPressedColor : buttonColor, getTransform(menu));
+        button.method("set_name").invoke(Il2Cpp.string("@" + buttonData.buttonText));
+        addComponent(button, GorillaReportButton);
+        getComponent(button, BoxCollider).method("set_isTrigger").invoke(true);
+        addSurfaceOutline(button, textColor, outline);
+        addRoundedCorners(button, buttonPressedColor, 0.024);
+        renderMenuText(textRootObject, button, buttonData.buttonText, textColor, [0.501, 0, 0], textSize);
+        updateButtonColor(button, buttonData);
+        return button;
+    }
+    // Search panel: search bar on top, keyboard toggle / DEL / CLR / Exit Search under it, then
+    // either the QWERTY key grid (keyboard on) or the results list (keyboard off, 6 per page).
+    function renderSearchPanel(textRootObject: any): boolean {
+        if (searchCatIndex < 0) return false;
+        if (currentCategory !== searchCatIndex && currentCategory !== searchResultsCatIndex) return false;
+        try {
+            renderMenuButtonObj(textRootObject, searchDisplayBtn, [0.105, 0, 0.14], [0.09, 0.9, 0.08], [0.82, 0.095]);
+            renderMenuButtonObj(textRootObject, searchToggleBtn, [0.105, -0.3, 0.098], [0.09, 0.3, 0.08], [0.82, 0.07]);
+            renderMenuButtonObj(textRootObject, searchDelBtn, [0.105, -0.075, 0.098], [0.09, 0.14, 0.08], [0.82, 0.07]);
+            renderMenuButtonObj(textRootObject, searchClrBtn, [0.105, 0.075, 0.098], [0.09, 0.14, 0.08], [0.82, 0.07]);
+            renderMenuButtonObj(textRootObject, searchExitBtn, [0.105, 0.3, 0.098], [0.09, 0.3, 0.08], [0.82, 0.07]);
+
+            if (currentCategory === searchCatIndex) {
+                const colStep = 0.08;
+                const rowStep = 0.042;
+                const rowStartZ = 0.056;
+                const keyScale = [0.09, 0.072, 0.08];
+                const keyText = [0.8, 0.07];
+                const rows: { keys: string; offset: number }[] = [
+                    { keys: "qwertyuiop", offset: 0 },
+                    { keys: "asdfghjkl", offset: 0.5 },
+                    { keys: "zxcvbnm", offset: 1.5 },
+                    { keys: "1234567890", offset: 0 }
+                ];
+                rows.forEach((row, r) => {
+                    for (let c = 0; c < row.keys.length; c++) {
+                        const btn = searchKeyBtns.get(row.keys[c]);
+                        if (!btn) continue;
+                        const y = -0.36 + ((row.offset + c) * colStep);
+                        renderMenuButtonObj(textRootObject, btn, [0.105, y, rowStartZ - (r * rowStep)], keyScale, keyText, 0.04);
+                    }
+                });
+                const specialRowZ = rowStartZ - (4 * rowStep);
+                const underscore = searchKeyBtns.get("_");
+                const dash = searchKeyBtns.get("-");
+                const space = searchKeyBtns.get("Space");
+                if (underscore) renderMenuButtonObj(textRootObject, underscore, [0.105, -0.32, specialRowZ], keyScale, keyText, 0.04);
+                if (dash) renderMenuButtonObj(textRootObject, dash, [0.105, -0.24, specialRowZ], keyScale, keyText, 0.04);
+                if (space) renderMenuButtonObj(textRootObject, space, [0.105, 0.08, specialRowZ], [0.09, 0.5, 0.08], keyText, 0.04);
+            } else {
+                const results = buttons[searchResultsCatIndex] ?? [];
+                const pageBtns = results.slice(currentPage * 6).slice(0, 6);
+                let idx = 0;
+                pageBtns.forEach((buttonData) => {
+                    renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, 0.056 - (idx * 0.042)], [0.09, 0.9, 0.08], [0.82, 0.095]);
+                    idx++;
+                });
+            }
+            return true;
+        } catch(e) {
+            console.error("[Search] panel render: " + e);
+            return false;
+        }
+    }
     function renderMenu() {
         applyMenuStructurePatches();
         try { refreshSearchMenu(); } catch(_) {}
@@ -5109,21 +5175,16 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             renderMenuText(textRootObject, pageButton, ">", textColor, [0.501, 0, 0], [0.35, 0.11]);
         }
 
-        let i = 0;
-        const targetMods = buttons[currentCategory].slice(currentPage * 8).slice(0, 8);
-        const buttonStartZ = 0.14;
-        const buttonStepZ = 0.042;
-        targetMods.forEach((buttonData) => {
-            const button = createObject([0.105, 0, buttonStartZ - (i * buttonStepZ)], identityQuaternion, [0.09, 0.9, 0.08], 3, buttonData.enabled ? buttonPressedColor : buttonColor, getTransform(menu));
-            button.method("set_name").invoke(Il2Cpp.string("@" + buttonData.buttonText));
-            addComponent(button, GorillaReportButton);
-            getComponent(button, BoxCollider).method("set_isTrigger").invoke(true);
-            addSurfaceOutline(button, textColor, 0.07);
-            addRoundedCorners(button, buttonPressedColor, 0.024);
-            renderMenuText(textRootObject, button, buttonData.buttonText, textColor, [0.501, 0, 0], [0.82, 0.095]);
-            updateButtonColor(button, buttonData);
-            i++;
-        });
+        if (!renderSearchPanel(textRootObject)) {
+            let i = 0;
+            const targetMods = buttons[currentCategory].slice(currentPage * 8).slice(0, 8);
+            const buttonStartZ = 0.14;
+            const buttonStepZ = 0.042;
+            targetMods.forEach((buttonData) => {
+                renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, buttonStartZ - (i * buttonStepZ)], [0.09, 0.9, 0.08], [0.82, 0.095], 0.07);
+                i++;
+            });
+        }
 
         getTransform(menu).method("set_localScale").invoke(
             Vector3.method("op_Multiply").invoke(
@@ -9481,7 +9542,8 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             new ButtonInfo({
                 buttonText: "PreviousPage",
                 method: () => {
-                    const lastPage = Math.ceil(buttons[currentCategory].length / 8) - 1;
+                    const perPage = getCategoryPageSize();
+                    const lastPage = Math.ceil(buttons[currentCategory].length / perPage) - 1;
                     currentPage--;
                     if (currentPage < 0) currentPage = lastPage;
                 },
@@ -9490,7 +9552,8 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             new ButtonInfo({
                 buttonText: "NextPage",
                 method: () => {
-                    const lastPage = Math.ceil(buttons[currentCategory].length / 8) - 1;
+                    const perPage = getCategoryPageSize();
+                    const lastPage = Math.ceil(buttons[currentCategory].length / perPage) - 1;
                     currentPage++;
                     currentPage %= lastPage + 1;
                 },
@@ -11854,44 +11917,6 @@ new ButtonInfo({
                 },
                 toolTip: ""
             }),
-            new ButtonInfo({
-        buttonText: "Sell All Items",
-        method: () => {
-          try {
-            const items = Object.method("FindObjectsOfType").inflate(GBIClass).invoke();
-            if (items) {
-              let count = 0;
-              for (let i = 0; i < items.length; i++) {
-                const item = items.get(i);
-                try {
-                  item.method("RPC_HandleItemSold").invoke();
-                  count++;
-                } catch (e) {
-                }
-              }
-              sendNotification(`Sold ${count} items`, false);
-            }
-          } catch (e) {
-            console.error("Sell all error:", e);
-          }
-        },
-        isTogglable: false,
-        toolTip: "Instantly sells every item in the world"
-      }),
-      new ButtonInfo({
-        buttonText: "Force Join Any Code",
-        enableMethod: () => {
-            forceJoinAnyCodeEnabled = true;
-            installForceJoinHooks();
-            sendNotification("Force Join ON — type any code on the room PC", false);
-        },
-        disableMethod: () => {
-            forceJoinAnyCodeEnabled = false;
-            sendNotification("Force Join OFF", false);
-        },
-        isTogglable: true,
-        toolTip: "Bypasses private-room auth checks while keeping the exact session code (does not public-matchmake)."
-      }),
     new ButtonInfo({
         buttonText: "Save Machine No Limit",
         method: () => {
@@ -23774,11 +23799,17 @@ new ButtonInfo({
     rebuildSoundboardButtons();
     rebuildButtonMap();
 
-    // ── Search: type a name, get the matching mods and item IDs ───────────
+    // ── Search panel: search bar + QWERTY keyboard + keyboard on/off + results ───────────
     let searchQuery: string = "";
-    let searchCatIndex: number = -1;
-    let searchResultsCatIndex: number = -1;
-    let searchDisplayBtn: any = null;
+    let searchCatIndex: number = -1;          // keyboard panel (grid)
+    let searchResultsCatIndex: number = -1;   // results list (keyboard off)
+    let searchDisplayBtn: any = null;         // the search bar
+    let searchToggleBtn: any = null;          // Keyboard: ON / OFF
+    let searchDelBtn: any = null;
+    let searchClrBtn: any = null;
+    let searchExitBtn: any = null;
+    let searchKeyBtns: Map<string, any> = new Map();
+    let searchKeyOrder: string[] = [];
     let searchItemBtns: Map<string, any> = new Map();
     let searchResultsCache: { q: string; list: ButtonInfo[] } = { q: "\u0000", list: [] };
 
@@ -23793,36 +23824,54 @@ new ButtonInfo({
             buttonText: "Search: (type below)",
             method: () => { currentCategory = searchResultsCatIndex; currentPage = 0; },
             isTogglable: false,
-            toolTip: "Opens the matches for what you typed."
+            toolTip: "Shows the matches for what you typed."
         });
-        const keys: ButtonInfo[] = [searchDisplayBtn];
-        for (const k of "abcdefghijklmnopqrstuvwxyz0123456789_") {
-            keys.push(new ButtonInfo({
-                buttonText: k,
-                method: () => { searchQuery += k; },
-                isTogglable: false,
-                toolTip: "Add '" + k + "' to the search."
-            }));
-        }
-        keys.push(new ButtonInfo({
+        searchToggleBtn = new ButtonInfo({
+            buttonText: "Keyboard: ON",
+            method: () => {
+                currentCategory = (currentCategory === searchCatIndex) ? searchResultsCatIndex : searchCatIndex;
+                currentPage = 0;
+            },
+            isTogglable: false,
+            toolTip: "Turn the keyboard off to see the results; on to type again."
+        });
+        searchDelBtn = new ButtonInfo({
             buttonText: "DEL",
             method: () => { searchQuery = searchQuery.slice(0, -1); },
             isTogglable: false,
             toolTip: "Delete the last letter."
-        }));
-        keys.push(new ButtonInfo({
+        });
+        searchClrBtn = new ButtonInfo({
             buttonText: "CLR",
             method: () => { searchQuery = ""; },
             isTogglable: false,
             toolTip: "Clear the search."
-        }));
-        keys.push(new ButtonInfo({
+        });
+        searchExitBtn = new ButtonInfo({
             buttonText: "Exit Search",
             method: () => { currentCategory = 0; currentPage = 0; },
             isTogglable: false,
             toolTip: "Back to the main menu."
-        }));
-        buttons[searchCatIndex] = keys;
+        });
+
+        searchKeyOrder = [];
+        searchKeyBtns = new Map();
+        const addKey = (text: string, value: string, tip: string) => {
+            const btn = new ButtonInfo({
+                buttonText: text,
+                method: () => { searchQuery += value; },
+                isTogglable: false,
+                toolTip: tip
+            });
+            searchKeyBtns.set(text, btn);
+            searchKeyOrder.push(text);
+            return btn;
+        };
+        for (const ch of "qwertyuiopasdfghjklzxcvbnm1234567890_-") addKey(ch, ch, "Add '" + ch + "' to the search.");
+        addKey("Space", " ", "Add a space.");
+
+        buttons[searchCatIndex] = [searchDisplayBtn, searchToggleBtn, searchDelBtn, searchClrBtn, searchExitBtn]
+            .concat(searchKeyOrder.map(k => searchKeyBtns.get(k)));
 
         // main menu entry — first button on page 1 so it's the first thing you see
         buttons[0].unshift(new ButtonInfo({
@@ -23842,8 +23891,100 @@ new ButtonInfo({
                 }));
             }
         } catch(_) {}
+        setupSessionMenu();
+        organizeMainMenu();
         rebuildButtonMap();
-        console.log("[Search] menu ready (" + (keys.length) + " keys)");
+        console.log("[Search] panel ready (" + searchKeyOrder.length + " keys)");
+    }
+
+    // ── Session page: Exit + Force Join Any Code + RPC Blocker ──
+    let sessionCatIndex: number = -1;
+    function setupSessionMenu() {
+        if (sessionCatIndex >= 0) return;
+        try {
+            sessionCatIndex = buttons.length;
+            buttons.push([
+                new ButtonInfo({
+                    buttonText: "Exit Session",
+                    method: () => { currentCategory = 0; currentPage = 0; },
+                    isTogglable: false,
+                    toolTip: ""
+                }),
+                new ButtonInfo({
+                    buttonText: "Force Join Any Code",
+                    enableMethod: () => {
+                        forceJoinAnyCodeEnabled = true;
+                        installForceJoinHooks();
+                        sendNotification("Force Join ON — type any code on the room PC", false);
+                    },
+                    disableMethod: () => {
+                        forceJoinAnyCodeEnabled = false;
+                        sendNotification("Force Join OFF", false);
+                    },
+                    isTogglable: true,
+                    toolTip: "Bypasses private-room auth checks while keeping the exact session code (does not public-matchmake)."
+                }),
+                new ButtonInfo({
+                    buttonText: "RPC Blocker",
+                    enableMethod: () => { rpcBlockerEnabled = true; sendNotification("RPC Blocker ON", false); },
+                    disableMethod: () => { rpcBlockerEnabled = false; sendNotification("RPC Blocker OFF", false); },
+                    isTogglable: true,
+                    enabled: rpcBlockerEnabled,
+                    toolTip: "Blocks every hostile RPC on you (hit, die, teleport, force, stun, hide, color, buff, team, money, attach, shake, wet, jelly, voice). Auto-ON at load."
+                }),
+            ]);
+            buttons[0].push(new ButtonInfo({
+                buttonText: "Session",
+                method: () => { currentCategory = sessionCatIndex; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Force Join Any Code + RPC Blocker."
+            }));
+        } catch(e) { console.error("[Session] setup: " + e); }
+    }
+
+    // ── Organize: main menu order (Search first, Credits last), Sell All Items on top of Item mods ──
+    function organizeMainMenu() {
+        try {
+            const order = [
+                "Search", "Settings", "Session", "Spawning", "Item mods", "Gun mods", "Over Powered",
+                "Movement mods", "Player mods", "Other Players", "Whitelist mods", "Stuff",
+                "RPC Stuff", "Themes", "Raid", "Arena", "UX", "Name Changer", "Soundboard", "Credits"
+            ];
+            const rank = (b: any) => {
+                const i = order.indexOf(String(b?.buttonText ?? ""));
+                return i < 0 ? 100 : i;
+            };
+            if (Array.isArray(buttons[0])) buttons[0].sort((a, b) => rank(a) - rank(b));
+            // Sell All Items lives at the top of Item mods
+            try {
+                if (Array.isArray(buttons[6]) && !buttons[6].some((b: any) => b?.buttonText === "Sell All Items")) {
+                    buttons[6].splice(1, 0, new ButtonInfo({
+                        buttonText: "Sell All Items",
+                        method: () => {
+                            try {
+                                const items = Object.method("FindObjectsOfType").inflate(GBIClass).invoke();
+                                if (items) {
+                                    let count = 0;
+                                    for (let i = 0; i < items.length; i++) {
+                                        const item = items.get(i);
+                                        try {
+                                            item.method("RPC_HandleItemSold").invoke();
+                                            count++;
+                                        } catch (e) {
+                                        }
+                                    }
+                                    sendNotification(`Sold ${count} items`, false);
+                                }
+                            } catch (e) {
+                                console.error("Sell all error:", e);
+                            }
+                        },
+                        isTogglable: false,
+                        toolTip: "Instantly sells every item in the world"
+                    }));
+                }
+            } catch(_) {}
+        } catch(e) { console.error("[Menu] organize: " + e); }
     }
 
     function buildSearchResults(): ButtonInfo[] {
@@ -23885,21 +24026,22 @@ new ButtonInfo({
 
     function refreshSearchMenu() {
         if (searchCatIndex < 0) return;
+        if (searchResultsCache.q !== searchQuery) {
+            searchResultsCache = { q: searchQuery, list: buildSearchResults() };
+        }
         const label = "Search: " + (searchQuery.length ? searchQuery : "(type below)");
         if (searchDisplayBtn && searchDisplayBtn.buttonText !== label) searchDisplayBtn.buttonText = label;
+        const toggleLabel = (currentCategory === searchResultsCatIndex) ? "Keyboard: OFF" : "Keyboard: ON";
+        if (searchToggleBtn && searchToggleBtn.buttonText !== toggleLabel) searchToggleBtn.buttonText = toggleLabel;
         if (currentCategory === searchResultsCatIndex) {
-            if (searchResultsCache.q !== searchQuery) {
-                searchResultsCache = { q: searchQuery, list: buildSearchResults() };
+            if (buttons[searchResultsCatIndex] !== searchResultsCache.list) {
+                buttons[searchResultsCatIndex] = searchResultsCache.list;
             }
-            const list: ButtonInfo[] = [new ButtonInfo({
-                buttonText: "Back to Search",
-                method: () => { currentCategory = searchCatIndex; currentPage = 0; },
-                isTogglable: false,
-                toolTip: "Back to the search keyboard."
-            })];
-            for (const b of searchResultsCache.list) list.push(b);
-            buttons[searchResultsCatIndex] = list;
         }
+    }
+
+    function getCategoryPageSize(): number {
+        return currentCategory === searchResultsCatIndex ? 6 : 8;
     }
 
     function getIndex(buttonText: string): ButtonInfo {
@@ -24890,159 +25032,36 @@ try {
     console.log("[NameCache] NetPlayer display-name hooks installed");
 } catch(e) { console.error("[NameCache] hook failed:", e); }
 function blockrpc() {
-    
     function isMine(self) {
         try { return self.method("get_IsMine").invoke(); } catch(_) { return false; }
     }
-    
     function shouldBlock(self) {
-        return isMine(self) && !_selfRPCBypass;
+        return rpcBlockerEnabled && isMine(self) && !_selfRPCBypass;
     }
 
     const NetPlayerCls = AssemblyCSharp.class("AnimalCompany.NetPlayer");
 
-    function tryInstallRpcHook(methodName: string, parameterCount: number, handler: (method: any, self: any, ...args: any[]) => any) {
-        try {
-            const method = parameterCount >= 0 ? NetPlayerCls.method(methodName, parameterCount) : NetPlayerCls.method(methodName);
-            method.implementation = function(...args: any[]) {
-                if (shouldBlock(this)) return;
-                return handler(method, this, ...args);
-            };
-            return true;
-        } catch(_) {
-            return false;
-        }
-    }
-
+    // Hook every RPC_* on NetPlayer (26 in the current build: hit, die, teleport, force, stun,
+    // hide, color, buff, team, money, attach, shake, wet, jelly, voice, ghosts, …). Installed
+    // once at load — auto-ON (rpcBlockerEnabled = true); the menu toggle only flips the flag.
+    let hooked = 0;
     try {
-        const method = tryMethodName(NetPlayerCls, ["RPC_AddForce"]);
-        if (method) {
-            method.implementation = function(force) {
-                if (shouldBlock(this)) return;
-                return invokeInstance(method, this, force);
-            };
-        }
-    } catch(e) { console.error("[blockrpc] RPC_AddForce:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_Teleport").implementation = function(position) {
-            if (shouldBlock(this)) return;
+        for (const rpcMethod of NetPlayerCls.methods) {
             try {
-                if (this.method("get_IsMine").invoke()) {
-                    const x = position.field("x").value.toFixed(2);
-                    const y = position.field("y").value.toFixed(2);
-                    const z = position.field("z").value.toFixed(2);
-                    console.log("[LOGCAT] Teleport (" + x + "," + y + "," + z + ")");
-                }
+                const rpcName = String(rpcMethod.name);
+                if (!rpcName.startsWith("RPC_")) continue;
+                if (rpcName.indexOf("@Invoker") >= 0) continue;
+                if (rpcMethod.isStatic) continue;
+                rpcMethod.implementation = function(...args: any[]) {
+                    if (shouldBlock(this)) return;
+                    return invokeInstance(rpcMethod, this, ...args);
+                };
+                hooked++;
             } catch(_) {}
-            return this.method("RPC_Teleport").invoke(position);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_Teleport:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_PlayerStun").implementation = function(position, stunRange, duration, attenType) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_PlayerStun").invoke(position, stunRange, duration, attenType);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_PlayerStun:", e); }
-
-    
-    try {
-        const hit3 = tryMethodName(NetPlayerCls, ["RPC_PlayerHit"], 3);
-        if (hit3) {
-            hit3.implementation = function(damage, position, dmgInfo) {
-                if (shouldBlock(this)) return;
-                return invokeInstance(hit3, this, damage, position, dmgInfo);
-            };
         }
-    } catch(e) { console.error("[blockrpc] RPC_PlayerHit(3):", e); }
+    } catch(e) { console.error("[blockrpc] hook loop: " + e); }
 
-    
-    try {
-        const hit5 = tryMethodName(NetPlayerCls, ["RPC_PlayerHit"], 5);
-        if (hit5) {
-            hit5.implementation = function(damage, position, force, dmgInfo, isDeathHit) {
-                if (shouldBlock(this)) return;
-                return invokeInstance(hit5, this, damage, position, force, dmgInfo, isDeathHit);
-            };
-        }
-    } catch(e) { console.error("[blockrpc] RPC_PlayerHit(5):", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_DoPlayerDie").implementation = function(isDead) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_DoPlayerDie").invoke(isDead);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_DoPlayerDie:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_TagAsStinky").implementation = function() {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_TagAsStinky").invoke();
-        };
-    } catch(e) { console.error("[blockrpc] RPC_TagAsStinky:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_SetColorHSV").implementation = function(duration, hue, saturation, brightness) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_SetColorHSV").invoke(duration, hue, saturation, brightness);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_SetColorHSV:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_ApplyBuff").implementation = function(buffID) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_ApplyBuff").invoke(buffID);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_ApplyBuff:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_SetTeam").implementation = function(team) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_SetTeam").invoke(team);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_SetTeam:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_SetHide").implementation = function(hide) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_SetHide").invoke(hide);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_SetHide:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_AddPlayerMoney").implementation = function(amount) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_AddPlayerMoney").invoke(amount);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_AddPlayerMoney:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_AttachToGiantHand").implementation = function(attach, giant, moveImmediate, offset) {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_AttachToGiantHand").invoke(attach, giant, moveImmediate, offset);
-        };
-    } catch(e) { console.error("[blockrpc] RPC_AttachToGiantHand:", e); }
-
-    
-    try {
-        NetPlayerCls.method("RPC_AwardKill").implementation = function() {
-            if (shouldBlock(this)) return;
-            return this.method("RPC_AwardKill").invoke();
-        };
-    } catch(e) { console.error("[blockrpc] RPC_AwardKill:", e); }
-
-    console.log("[blockrpc] installed - blocking all 14 hostile RPCs on self, self-RPCs allowed via bypass");
+    console.log("[blockrpc] installed — " + hooked + " NetPlayer RPCs blocked on self (ON by default, self-RPCs allowed via bypass)");
 }
 
  ArenaItemKilla();
