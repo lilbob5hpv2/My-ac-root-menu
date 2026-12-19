@@ -4776,6 +4776,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
     let GunLine = null;
     function renderMenu() {
         applyMenuStructurePatches();
+        try { refreshSearchMenu(); } catch(_) {}
         menuSnapNextFrame = true;
         menu = createObject(zeroVector, identityQuaternion, [0.1, 0.3, 0.3825], 3, [0, 0, 0, 0]);
         try { menu.method("set_name").invoke(Il2Cpp.string("MenuRoot")); } catch(_) {}
@@ -7494,6 +7495,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         } catch(_) {}
         menuStructurePatched = true;
         try { rebuildButtonMap(); } catch(_) {}
+        try { setupSearchMenu(); } catch(e) { console.error("[Search] setup:", e); }
     }
     function dumpMenuToTextFile(): string | null {
         const dumpPath = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Animal Company\\DabeansSkiddedMenuDump.txt";
@@ -23486,6 +23488,123 @@ new ButtonInfo({
     }
     rebuildSoundboardButtons();
     rebuildButtonMap();
+
+    // ── Search: type a name, get the matching mods and item IDs ───────────
+    let searchQuery: string = "";
+    let searchCatIndex: number = -1;
+    let searchResultsCatIndex: number = -1;
+    let searchDisplayBtn: any = null;
+    let searchItemBtns: Map<string, any> = new Map();
+    let searchResultsCache: { q: string; list: ButtonInfo[] } = { q: "\u0000", list: [] };
+
+    function setupSearchMenu() {
+        if (searchCatIndex >= 0) return;
+        searchCatIndex = buttons.length;
+        buttons.push([]);
+        searchResultsCatIndex = buttons.length;
+        buttons.push([]);
+
+        searchDisplayBtn = new ButtonInfo({
+            buttonText: "Search: (type below)",
+            method: () => { currentCategory = searchResultsCatIndex; currentPage = 0; },
+            isTogglable: false,
+            toolTip: "Opens the matches for what you typed."
+        });
+        const keys: ButtonInfo[] = [searchDisplayBtn];
+        for (const k of "abcdefghijklmnopqrstuvwxyz0123456789_") {
+            keys.push(new ButtonInfo({
+                buttonText: k,
+                method: () => { searchQuery += k; },
+                isTogglable: false,
+                toolTip: "Add '" + k + "' to the search."
+            }));
+        }
+        keys.push(new ButtonInfo({
+            buttonText: "DEL",
+            method: () => { searchQuery = searchQuery.slice(0, -1); },
+            isTogglable: false,
+            toolTip: "Delete the last letter."
+        }));
+        keys.push(new ButtonInfo({
+            buttonText: "CLR",
+            method: () => { searchQuery = ""; },
+            isTogglable: false,
+            toolTip: "Clear the search."
+        }));
+        keys.push(new ButtonInfo({
+            buttonText: "Exit Search",
+            method: () => { currentCategory = 0; currentPage = 0; },
+            isTogglable: false,
+            toolTip: "Back to the main menu."
+        }));
+        buttons[searchCatIndex] = keys;
+
+        // main menu entry
+        buttons[0].push(new ButtonInfo({
+            buttonText: "Search",
+            method: () => { currentCategory = searchCatIndex; currentPage = 0; },
+            isTogglable: false,
+            toolTip: "Search mods and item IDs by name."
+        }));
+        rebuildButtonMap();
+        console.log("[Search] menu ready (" + (keys.length) + " keys)");
+    }
+
+    function buildSearchResults(): ButtonInfo[] {
+        const q = searchQuery.trim().toLowerCase();
+        const out: ButtonInfo[] = [];
+        if (!q) return out;
+        // mods: every button in every other category whose name matches
+        for (let c = 0; c < buttons.length; c++) {
+            if (c === searchCatIndex || c === searchResultsCatIndex) continue;
+            for (const b of (buttons[c] ?? [])) {
+                if (!b || !b.buttonText) continue;
+                if (String(b.buttonText).toLowerCase().indexOf(q) >= 0) out.push(b);
+            }
+        }
+        // items: every item ID whose name matches (clicking selects it for spawning)
+        let hits = 0;
+        for (let i = 0; i < itemIDs.length && hits < 120; i++) {
+            const id = String(itemIDs[i]);
+            if (id.toLowerCase().indexOf(q) < 0) continue;
+            let btn: any = searchItemBtns.get(id);
+            if (!btn) {
+                const idx = i;
+                btn = new ButtonInfo({
+                    buttonText: id,
+                    method: () => {
+                        itemIndex = idx;
+                        sendNotification("Item: " + id, false);
+                    },
+                    isTogglable: false,
+                    toolTip: "Select " + id + " as the item to spawn."
+                });
+                searchItemBtns.set(id, btn);
+            }
+            out.push(btn);
+            hits++;
+        }
+        return out;
+    }
+
+    function refreshSearchMenu() {
+        if (searchCatIndex < 0) return;
+        const label = "Search: " + (searchQuery.length ? searchQuery : "(type below)");
+        if (searchDisplayBtn && searchDisplayBtn.buttonText !== label) searchDisplayBtn.buttonText = label;
+        if (currentCategory === searchResultsCatIndex) {
+            if (searchResultsCache.q !== searchQuery) {
+                searchResultsCache = { q: searchQuery, list: buildSearchResults() };
+            }
+            const list: ButtonInfo[] = [new ButtonInfo({
+                buttonText: "Back to Search",
+                method: () => { currentCategory = searchCatIndex; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Back to the search keyboard."
+            })];
+            for (const b of searchResultsCache.list) list.push(b);
+            buttons[searchResultsCatIndex] = list;
+        }
+    }
 
     function getIndex(buttonText: string): ButtonInfo {
         let button = buttonMap.get(buttonText);
