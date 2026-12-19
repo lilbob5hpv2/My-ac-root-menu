@@ -1823,10 +1823,8 @@ function getItemSpawnSourceDefault(): any {
 }
 
 // One spawn path for every mod in the menu: resolve the prefab with
-// GetItemPrefab, spawn it through the typed SpawnItem overload, and fall back
-// down the overloads (prefab first, then the string form, sync then async).
-// The old one only tried SpawnItemAsync with a wrong delegate type, so nothing
-// ever spawned.
+// GetItemPrefab, then try every SpawnItem / SpawnItemAsync overload the class
+// actually exposes — picked by its parameter types, not by a hard-coded guess.
 let spawnFailWarned: { [k: string]: number } = {};
 function spawnItemAsync(itemID: string, pos: any, rot: any = null): any {
     try {
@@ -1836,7 +1834,7 @@ function spawnItemAsync(itemID: string, pos: any, rot: any = null): any {
     } catch (_) {}
     const spawnPos = pos || Vector3.field("zeroVector").value;
     const spawnRot = rot || identityQuaternion;
-    if (!PrefabGen) { console.error("[Spawn Failed] PrefabGenerator missing"); return null; }
+    if (!PrefabGenClass) { console.error("[Spawn Failed] PrefabGenerator missing"); return null; }
 
     const id = String(itemID || "");
     const bare = id.replace(/^item_prefab\//, "");
@@ -1845,45 +1843,42 @@ function spawnItemAsync(itemID: string, pos: any, rot: any = null): any {
         : [bare, "item_" + bare, "item_prefab/" + bare];
     const source = getItemSpawnSourceDefault();
     const del = getSpawnNullDelegate();
+    const inst = prefabGenInst();
     const errors: string[] = [];
 
+    let prefab: any = null;
     for (const n of names) {
-        let prefab: any = null;
         try {
             const p = PrefabGen.method("GetItemPrefab", 1).invoke(Il2Cpp.string(n));
-            if (p && !p.isNull?.()) prefab = p;
+            if (p && !p.isNull?.()) { prefab = p; break; }
         } catch (e) { errors.push("GetItemPrefab(" + n + "): " + e); }
-
-        if (prefab) {
-            try {
-                const r = PrefabGen.method("SpawnItem", 5)
-                    .overload("AnimalCompany.GrabbableItemPrefab", "UnityEngine.Vector3", "UnityEngine.Quaternion", "Fusion.NetworkRunner.OnBeforeSpawned", "AnimalCompany.ItemSpawnSource")
-                    .invoke(prefab, spawnPos, spawnRot, del, source);
-                if (r && !r.isNull?.()) return r;
-            } catch (e) { errors.push("SpawnItem(prefab,5): " + e); }
-            try {
-                const r = PrefabGen.method("SpawnItem", 4).invoke(prefab, spawnPos, spawnRot, del);
-                if (r && !r.isNull?.()) return r;
-            } catch (e) { errors.push("SpawnItem(prefab,4): " + e); }
-        }
-        try {
-            const r = PrefabGen.method("SpawnItem", 5)
-                .overload("System.String", "UnityEngine.Vector3", "UnityEngine.Quaternion", "Fusion.NetworkRunner.OnBeforeSpawned", "AnimalCompany.ItemSpawnSource")
-                .invoke(Il2Cpp.string(n), spawnPos, spawnRot, del, source);
-            if (r && !r.isNull?.()) return r;
-        } catch (e) { errors.push("SpawnItem(str,5): " + e); }
-        try {
-            const r = PrefabGen.method("SpawnItem", 4).invoke(Il2Cpp.string(n), spawnPos, spawnRot, del);
-            if (r && !r.isNull?.()) return r;
-        } catch (e) { errors.push("SpawnItem(str,4): " + e); }
     }
-    // last resort: the async string overload
+
+    let methods: any[] = [];
     try {
-        const r = PrefabGen.method("SpawnItemAsync", 5)
-            .overload("System.String", "UnityEngine.Vector3", "UnityEngine.Quaternion", "Fusion.NetworkObjectSpawnDelegate", "AnimalCompany.ItemSpawnSource")
-            .invoke(Il2Cpp.string(bare), spawnPos, spawnRot, del, source);
-        if (r && !r.isNull?.()) return r;
-    } catch (e) { errors.push("SpawnItemAsync: " + e); }
+        methods = PrefabGenClass.methods.filter((m: any) => m.name === "SpawnItem" || m.name === "SpawnItemAsync");
+    } catch (_) {}
+
+    for (const n of names) {
+        for (const m of methods) {
+            try {
+                const pc = m.parameterCount;
+                if (pc < 4 || pc > 5) continue;
+                let p0 = "";
+                try { p0 = String(m.parameters[0].type.name); } catch (_) {}
+                const wantsPrefab = p0.indexOf("Prefab") >= 0 && p0.indexOf("String") < 0;
+                if (wantsPrefab && !prefab) continue;
+                const args: any[] = [wantsPrefab ? prefab : Il2Cpp.string(n), spawnPos, spawnRot, del];
+                if (pc === 5) args.push(source);
+                if (!m.isStatic && !inst) continue;
+                const bound = m.isStatic ? m : m.bind(inst);
+                const r = bound.invoke(...args);
+                if (r && !r.isNull?.()) return r;
+            } catch (e) {
+                if (errors.length < 14) errors.push(m.name + "/" + m.parameterCount + ": " + e);
+            }
+        }
+    }
 
     const msg = errors.length ? errors.join(" | ") : "GetItemPrefab returned nothing for " + id;
     console.error("[Spawn Failed] " + id + ": " + msg);
@@ -15909,10 +15904,14 @@ new ButtonInfo({
                         try {
                             for (const m of PrefabGenClass.methods) {
                                 if (m.name !== n) continue;
-                                list.push(m.parameterCount + (m.isStatic ? "s" : "i"));
+                                let sig = "";
+                                try {
+                                    sig = m.parameters.map((p: any) => String(p.type.name).split(".").pop().replace("Vector3", "V3").replace("Quaternion", "Q")).join(",");
+                                } catch (_) {}
+                                list.push(m.parameterCount + (m.isStatic ? "s" : "i") + (sig ? "(" + sig + ")" : ""));
                             }
                         } catch (_) {}
-                        out.push(n + "(" + list.join(",") + ")");
+                        out.push(n + "[" + list.join("; ") + "]");
                     }
                     try {
                         const p = PrefabGen.method("GetItemPrefab", 1).invoke(Il2Cpp.string("item_goop"));
