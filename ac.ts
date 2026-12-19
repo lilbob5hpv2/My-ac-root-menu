@@ -419,8 +419,14 @@ let sbWavFiles: any[] = [];
 let sbWavIndex = 0;
 let sbClipCache: any = {};
 const SB_DIR = "/sdcard/Android/data/woosterGames.animalCompany/files/sounds";
+const SB_DIR_ALT = "/storage/emulated/0/Android/data/woosterGames.animalCompany/files/sounds";
 const SB_DIR_FALLBACK = "/sdcard/Android/data/woosterGames.animalCompany/files";
+const SB_DIR_FALLBACK_ALT = "/storage/emulated/0/Android/data/woosterGames.animalCompany/files";
 let sbActiveDir = SB_DIR;
+
+// ── Menu open/close is a toggle (press once = open, again = close) ─────────
+let menuToggleOpen = false;
+let prevMenuToggleKey = false;
 
 // ── Duplicate Own Rig state ──────────────────────────────────────────────────
 const DUPE_RIG_RECORD_SECS  = 5;         // seconds to keep in the ring buffer
@@ -536,13 +542,13 @@ let buttonNotifications: boolean = true;
 
 let highPunchPower = false;
 
-let bgColor: [number, number, number, number] = [0.2, 0.2, 0.2, 0.2];
-let textColor: [number, number, number, number] = [1.0, 1.0, 1.0, 1.0];
+let bgColor: [number, number, number, number] = [0.12, 0.05, 0.20, 0.85];
+let textColor: [number, number, number, number] = [0.88, 0.78, 1.0, 1.0];
 
-let buttonColor: [number, number, number, number] = [0.555, 0.555, 0.555, 0.555];
-let buttonPressedColor: [number, number, number, number] = [0.777, 0.777, 0.777, 0.777];
+let buttonColor: [number, number, number, number] = [0.22, 0.10, 0.35, 0.7];
+let buttonPressedColor: [number, number, number, number] = [0.42, 0.22, 0.65, 0.9];
 
-let menuName: string = "N5O menu";
+let menuName: string = "Dark Matter Menu";
 let themeIndex = 0;
 let buttonIndex = 0;
 
@@ -2907,50 +2913,69 @@ function getVec2FeatureMethod(device: any): any {
         return i >= 0 ? path.substring(i + 1) : path;
     }
 
+    function sbIODir(): any {
+        let Directory: any = null;
+        try { Directory = Il2Cpp.corlib.class("System.IO.Directory"); } catch (_) {}
+        if (!Directory) { try { Directory = Il2Cpp.domain.assembly("mscorlib").image.class("System.IO.Directory"); } catch (_2) {} }
+        return Directory;
+    }
+
     function sbEnsureDir(): void {
         try {
-            const Directory = Il2Cpp.corlib.class("System.IO.Directory");
-            try {
-                const exists = Directory.method("Exists").invoke(Il2Cpp.string(SB_DIR));
-                if (!exists) Directory.method("CreateDirectory").invoke(Il2Cpp.string(SB_DIR));
-            } catch (_) {}
+            const Directory = sbIODir();
+            if (!Directory) { console.log("[SB] System.IO.Directory missing"); return; }
+            for (const dir of [SB_DIR, SB_DIR_ALT]) {
+                try {
+                    let exists = false;
+                    try { exists = Directory.method("Exists").invoke(Il2Cpp.string(dir)); } catch (_) { exists = false; }
+                    if (!exists) { try { Directory.method("CreateDirectory").invoke(Il2Cpp.string(dir)); console.log("[SB] created " + dir); } catch (e2) { console.log("[SB] mkdir failed " + dir + ": " + e2); } }
+                } catch (_) {}
+            }
         } catch (_) {}
     }
 
     function sbListWavIn(dir: string): string[] {
         const out: string[] = [];
         try {
-            const Directory = Il2Cpp.corlib.class("System.IO.Directory");
+            const Directory = sbIODir();
+            if (!Directory) return out;
             let files: any = null;
             try { files = Directory.method("GetFiles", 2).invoke(Il2Cpp.string(dir), Il2Cpp.string("*.wav")); } catch (_) {}
             if (!files) { try { files = Directory.method("GetFiles", 1).invoke(Il2Cpp.string(dir)); } catch (_) {} }
-            if (!files) return out;
+            if (!files) { console.log("[SB] GetFiles failed for " + dir); return out; }
             let n = 0;
-            try { n = files.method("get_Length").invoke(); } catch (_) { n = (files as any).length || 0; }
+            try { n = files.method("get_Length").invoke() as number; } catch (_) { n = (files as any).length || 0; }
             for (let i = 0; i < n; i++) {
                 let name = "";
                 try { name = files.get(i).toString(); } catch (_) { try { name = String((files as any)[i]); } catch (_2) { continue; } }
                 if (name.toLowerCase().endsWith(".wav")) out.push(name);
             }
-        } catch (_) {}
+            console.log("[SB] " + dir + " -> " + n + " file(s), " + out.length + " wav(s)");
+        } catch (e) { console.log("[SB] list " + dir + " error: " + e); }
         return out;
     }
 
     function sbScanWavs(): void {
         try {
             sbEnsureDir(); // makes the sounds folder on your quest if it is not there yet
-            let out = sbListWavIn(SB_DIR);
-            if (out.length) {
-                sbActiveDir = SB_DIR;
-            } else {
-                // also look in the game's plain files folder
-                const alt = sbListWavIn(SB_DIR_FALLBACK);
-                if (alt.length) sbActiveDir = SB_DIR_FALLBACK;
-                out = alt;
+            const dirs = [SB_DIR, SB_DIR_ALT, SB_DIR_FALLBACK, SB_DIR_FALLBACK_ALT];
+            const out: string[] = [];
+            const perDir: string[] = [];
+            for (const dir of dirs) {
+                const before = out.length;
+                const found = sbListWavIn(dir);
+                for (const f of found) if (out.indexOf(f) === -1) out.push(f);
+                perDir.push(sbBasename(dir) + "=" + (out.length - before));
             }
             sbWavFiles = out;
             if (sbWavIndex >= out.length) sbWavIndex = 0;
-            sendNotification("Soundboard: " + out.length + " .wav file(s) in " + sbActiveDir + " - drop .wavs in there", false, 8);
+            if (out.length) {
+                sbActiveDir = sbBasename(out[0]) !== "" ? SB_DIR : SB_DIR;
+                sendNotification("Soundboard: " + out.length + " .wav(s) ready - Next picks, Play blasts (" + perDir.join(" ") + ")", false, 8);
+            } else {
+                sendNotification("No .wavs found - drop .wav files in " + SB_DIR + " (folder auto-created) then Scan again", false, 10);
+            }
+            console.log("[SB] scan: " + perDir.join(" "));
         } catch (e) { console.error("[SB]", e); }
     }
 
@@ -3634,7 +3659,7 @@ function stopGhostFollowing() {
 
 		renderMenuText(
 			canvasObject,
-			"N5o menu" +
+			"Dark Matter Menu" +
 				` <color=grey>[</color><color=white>${page + 1}</color><color=grey>]</color>`,
 			textColor,
 			[0.11, 0, 0.175],
@@ -5121,12 +5146,6 @@ function recenterMenu() {
                 toolTip: "Opens the Beta Mods category."
             }),
             new ButtonInfo({
-                buttonText: "Hand spam",
-                enableMethod: () => { currentCategory = 14; currentPage = 0; getIndex("Hand spam")!.enabled = false; },
-                isTogglable: true,
-                toolTip: "Opens the hand spam category."
-            }),
-            new ButtonInfo({
                 buttonText: "RPC Mods",
                 enableMethod: () => { currentCategory = 15; currentPage = 0; getIndex("RPC Mods")!.enabled = false; },
                 isTogglable: true,
@@ -6043,33 +6062,10 @@ new ButtonInfo({
 new ButtonInfo({
     buttonText: "Stick Movement",
     method: () => {
-        const speed = flySpeed;
-        const deadzone = 0.15;
-
-        const lx = Math.abs(leftStickX) > deadzone ? leftStickX : 0;
-        const ly = Math.abs(leftStickY) > deadzone ? leftStickY : 0;
-        const ry = Math.abs(rightStickY) > deadzone ? rightStickY : 0;
-
-        if (lx === 0 && ly === 0 && ry === 0) return; // no input, stay in place
-
-        const headTransform = getTransform(safeField(getInstance(), "headCollider"));
-        const forward = headTransform.method("get_forward").invoke();
-        const right   = headTransform.method("get_right").invoke();
-        const up      = Vector3.field("upVector").value;
-
-        const fwdMove   = Vector3.method("op_Multiply", 2).invoke(forward, ly * speed * deltaTime);
-        const strafeMove = Vector3.method("op_Multiply", 2).invoke(right, lx * speed * deltaTime);
-        const upMove    = Vector3.method("op_Multiply", 2).invoke(up, ry * speed * deltaTime);
-
-        let combined = Vector3.method("op_Addition", 2).invoke(fwdMove, strafeMove);
-        combined = Vector3.method("op_Addition", 2).invoke(combined, upMove);
-
-        const currentPos = getTransform(getGTPlayer()).method("get_position").invoke();
-        const newPos = Vector3.method("op_Addition", 2).invoke(currentPos, combined);
-        getTransform(getGTPlayer()).method("set_position").invoke(newPos);
+        flyStickMove(flySpeed, true);
     },
     isTogglable: true,
-    toolTip: "Left stick fwd/back/left/right = move accordingly. Right stick up/down = move up/down."
+    toolTip: "Left stick moves whichever way you point it (head relative). Right stick fwd = up, back = down. Hovers when idle."
 }),
 
         new ButtonInfo({
@@ -6284,6 +6280,26 @@ new ButtonInfo({
                 method: () => { flyStickMove(flySpeed * 1.5, true); },
                 isTogglable: true,
                 toolTip: "Noclip fly camera: no collisions, fly anywhere with the sticks."
+            }),
+            new ButtonInfo({
+                buttonText: "Hand Fly",
+                method: () => {
+                    try {
+                        const rb = getRigidbody();
+                        if (rb && !rb.isNull()) rb.method("set_linearVelocity").invoke(Vector3.field("zeroVector").value);
+                        if (!rightPrimary) return;
+                        const handT = safeField(getInstance(), "rightHandTransform");
+                        if (!handT || handT.isNull?.()) return;
+                        const dir = handT.method("get_forward").invoke();
+                        const bodyT = getTransform(getGTPlayer());
+                        if (!bodyT) return;
+                        const step = Vector3.method("op_Multiply", 2).invoke(dir, flySpeed * deltaTime);
+                        const p = bodyT.method("get_position").invoke();
+                        bodyT.method("set_position").invoke(Vector3.method("op_Addition", 2).invoke(p, step));
+                    } catch (_) {}
+                },
+                isTogglable: true,
+                toolTip: "Hold A to fly in whatever direction your right hand is pointing."
             }),
 
             new ButtonInfo({
@@ -7455,8 +7471,41 @@ new ButtonInfo({
 //
             new ButtonInfo({
                 buttonText: "Invisible",
+                enableMethod: () => {
+                    try {
+                        const player = PCClass.method("get_instance").invoke();
+                        const RIGTESTBETA = player.method("get_playerView").invoke();
+                        if (RIGTESTBETA) {
+                            const bodyRootTF = RIGTESTBETA.field("_cameraTransform").value;
+                            if (bodyRootTF) bodyRootTF.method("set_position").invoke([0, -99999, 0]);
+                        }
+                    } catch (_) {}
+                    sendNotification("Invisible ON", false);
+                },
+                disableMethod: () => {
+                    try {
+                        const player = PCClass.method("get_instance").invoke();
+                        const RIGTESTBETA = player.method("get_playerView").invoke();
+                        if (RIGTESTBETA) {
+                            const bodyRootTF = RIGTESTBETA.field("_cameraTransform").value;
+                            if (bodyRootTF) {
+                                { const _hc_br = safeField(getInstance(), "headCollider"); if (_hc_br && !_hc_br.isNull?.()) { const _hc_br_t = getTransform(_hc_br); if (_hc_br_t && !_hc_br_t.isNull?.()) bodyRootTF.method("set_position").invoke(_hc_br_t.method("get_position").invoke()); } }
+                            }
+                        }
+                    } catch (_) {}
+                    sendNotification("Invisible OFF", false);
+                },
                 method: () => {
-                    if (rightPrimary && !previousInvisKey) {// && !previousInvisKey) {
+                    // keep it applied in case the game resets the camera
+                    try {
+                        const player = PCClass.method("get_instance").invoke();
+                        const RIGTESTBETA = player.method("get_playerView").invoke();
+                        if (!RIGTESTBETA) return;
+                        const bodyRootTF = RIGTESTBETA.field("_cameraTransform").value;
+                        if (!bodyRootTF) return;
+                        bodyRootTF.method("set_position").invoke([0, -99999, 0]);
+                    } catch (_) {}
+                    if (false) {// old hold-A version, kept dead
                         //LocalRig.method("set_enabled").invoke(!LocalRig.method("get_enabled").invoke());
                         const player = PCClass.method("get_instance").invoke();
                         const RIGTESTBETA = player.method("get_playerView").invoke()
@@ -7496,7 +7545,7 @@ new ButtonInfo({
                     previousInvisKey = rightPrimary;
 
                 },
-                toolTip: "Turns you invisible when holding right joystick." //pressing B."
+                toolTip: "Push once to go invisible, push again to come back."
             }),
             new ButtonInfo({
                 buttonText: "Ragdoll",
@@ -10437,7 +10486,7 @@ new ButtonInfo({
                     }
                 }
             
-                if (rightPrimary && !perviousSpawnKey) {
+                if (rightGrab && rightPrimary && !perviousSpawnKey) {
                     for (let i = 0; i < 4; i++) {
                         for (let j = 0; j < 4; j++) {
                             const offset = Vector3.method("op_Addition").invoke(
@@ -10521,7 +10570,7 @@ new ButtonInfo({
                 }
             
                 // spawn actual prefabs if right trigger pressed
-                if (rightPrimary && !perviousSpawnKey) {
+                if (rightGrab && rightPrimary && !perviousSpawnKey) {
                     for (let i = 0; i < 4; i++) {
                         for (let j = 0; j < 4; j++) {
                             const offset = Vector3.method("op_Addition").invoke(
@@ -15841,6 +15890,49 @@ new ButtonInfo({
             }
         }
     }
+    // ── reorganize: hand spam + item spawn guns now live in Spawn Mods [28] ──
+    try {
+        const spawnCat = buttons[28] || (buttons[28] = []);
+        const hs = buttons[14] || [];
+        const movedHs: any[] = [];
+        for (const b of hs) if (b && b.buttonText !== "Exit Hand spam") movedHs.push(b);
+        if (movedHs.length) {
+            spawnCat.push(new ButtonInfo({
+                buttonText: "Hand Spam (hold right grip to spam)",
+                method: () => { },
+                isTogglable: false,
+                toolTip: "Every button below spawns while you hold right grip."
+            }));
+            for (const b of movedHs) spawnCat.push(b);
+            buttons[14] = [];
+        }
+        // item spawn guns (Spawn Items .. Drop Items Gun) from wherever they live
+        for (let c = 0; c < buttons.length; c++) {
+            const cat = buttons[c];
+            if (!cat || c === 28) continue;
+            const start = cat.findIndex((b: any) => b && b.buttonText === "Spawn Items");
+            if (start === -1) continue;
+            const endOk = start + 4 < cat.length && cat[start + 4] && cat[start + 4].buttonText === "Drop Items Gun";
+            if (endOk) {
+                const moved = cat.splice(start, 5);
+                spawnCat.push(new ButtonInfo({
+                    buttonText: "Item Spawn Guns (grip + trigger)",
+                    method: () => { },
+                    isTogglable: false,
+                    toolTip: "Hold right grip (+ trigger for the guns) to spawn."
+                }));
+                for (const b of moved) spawnCat.push(b);
+            } else {
+                for (const name of ["Spawn Items Gun", "Drop Items Gun"]) {
+                    const i = cat.findIndex((b: any) => b && b.buttonText === name);
+                    if (i !== -1) spawnCat.push(cat.splice(i, 1)[0]);
+                }
+            }
+            break;
+        }
+        buttons[28] = spawnCat;
+    } catch (e) { console.error("[Reorganize]", e); }
+
     rebuildButtonMap();
 
 function raidGunTarget() {
@@ -17550,7 +17642,11 @@ function updateGunClones() {
         }
         // ─────────────────────────────────────────────────────────────────────
 
-        if ((righthand && rightSecondary) || (!righthand && leftSecondary)) {
+        // menu open/close is a toggle now: press once to open, press again to close
+        const menuBtnNow = (righthand && rightSecondary) || (!righthand && leftSecondary);
+        if (menuBtnNow && !prevMenuToggleKey) menuToggleOpen = !menuToggleOpen;
+        prevMenuToggleKey = menuBtnNow;
+        if (menuToggleOpen) {
             if (currentNotification != "" && time > notifactionResetTime)
                 reloadMenu();
 
