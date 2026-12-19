@@ -1948,6 +1948,9 @@ let heldSellingMachine: any = null;
 let forceDevModeEnabled = false;
 let forceJoinAnyCodeEnabled = false;
 let forceJoinHooksInstalled = false;
+let forceJoinCode = "";
+let forceJoinUntil = 0;
+let forceJoinKeep: any[] = [];
 let rpcBlockerEnabled = true;
 let mobForceStayEnabled = false;
 let mobSpawnAsyncBroken = false;
@@ -23919,10 +23922,12 @@ new ButtonInfo({
                     },
                     disableMethod: () => {
                         forceJoinAnyCodeEnabled = false;
+                        forceJoinCode = "";
+                        forceJoinUntil = 0;
                         sendNotification("Force Join OFF", false);
                     },
                     isTogglable: true,
-                    toolTip: "Bypasses private-room auth checks while keeping the exact session code (does not public-matchmake)."
+                    toolTip: "Forces the room PC private-room check to pass for whatever code you type — joins the exact code you enter."
                 }),
                 new ButtonInfo({
                     buttonText: "RPC Blocker",
@@ -25066,6 +25071,7 @@ function blockrpc() {
 
  ArenaItemKilla();
  blockrpc();
+ installForceJoinHooks();
 
 let infHealthEnabled = false;
 const infHealthHook = NetPlayer.method("get_maxHealth");
@@ -25152,51 +25158,198 @@ try {
     } catch(e) { console.error("[Fishing/Rare] RPC_GrantClaimItem hook failed:", e); }
 
 // ── Force Join Any Code ───────────────────────────────────────────────────────
-// The room PC's RoomJoinComputerProgram normally runs CheckAndEnterRoom: a private-room
-// API lookup that rejects unknown / expired / members-only codes. When the toggle is on,
-// OnSubmitCommand skips that lookup and calls EnterRoom(code, ...) directly, so the exact
-// code you typed is used as the session name (no public matchmaking).
+// The room PC (RoomJoinComputerProgram.OnSubmitCommand -> EnterRoom ->
+// CheckAndEnterRoom) first asks the private-room API whether the code you typed is
+// really open: AnimalCompanyAPI.GetPrivateRoomFromServerAsync ->
+// HandlePrivateRoomApiResponse -> ParsePrivateRoomResponse. Unknown / expired /
+// members-only / banned codes get rejected there before the game ever connects.
+// With the toggle on the game's own enter path stays untouched; only that one
+// answer is forged for the code you just submitted (succeeded, errorCode None, a
+// private room that is open, not members-only and has no bans). The game then
+// enters the exact session code you typed, the same way it enters a real room.
+function forceJoinActive(): boolean {
+    return forceJoinAnyCodeEnabled && forceJoinCode !== "" && Date.now() < forceJoinUntil;
+}
+
+function forceJoinLocalUserId(): string {
+    try {
+        const AppClass = AssemblyCSharp.class("AnimalCompany.App");
+        const appState = AppClass.method("get_state").invoke();
+        if (!appState || appState.isNull?.()) return "";
+        const user = appState.method("get_user").invoke();
+        if (!user || user.isNull?.()) return "";
+        const sp = user.method("get_userID").invoke();
+        if (!sp || sp.isNull?.()) return "";
+        let v: any = null;
+        try { v = sp.method("get_value").invoke(); } catch(_) {}
+        if (!v) { try { v = sp.field("_value").value; } catch(_) {} }
+        if (v && v.content) return String(v.content);
+    } catch(_) {}
+    return "";
+}
+
+function forceJoinMakeResponse(): any {
+    const ResponseClass = AssemblyCSharp.class("AnimalCompany.API.AnimalCompanyAPI.PrivateRoomCommonResponse");
+    const RoomClass = AssemblyCSharp.class("AnimalCompany.API.ApiPrivateRoom");
+    const ClockClass = AssemblyCSharp.class("AnimalCompany.API.ApiPrivateRoomClock");
+    const VipSettingsClass = AssemblyCSharp.class("AnimalCompany.API.ApiBOSSRoomSettings");
+    const VipModerationClass = AssemblyCSharp.class("AnimalCompany.API.ApiBOSSRoomModeration");
+    const BanClass = AssemblyCSharp.class("AnimalCompany.BOSSRoomBan");
+    const HistoryClass = AssemblyCSharp.class("AnimalCompany.BOSSRoomHistory");
+    const StringClass = Il2Cpp.corlib.class("System.String");
+
+    const header: number = Il2Cpp.Object.headerSize;
+    const fieldOffset = (klass: any, name: string): number => {
+        try { return klass.field(name).offset - header; } catch(_) { return -1; }
+    };
+    const zero = (ptr: any, size: number) => {
+        for (let i = 0; i + 8 <= size; i += 8) ptr.add(i).writeU64(0);
+        for (let i = size - (size % 8); i < size; i++) ptr.add(i).writeU8(0);
+    };
+    const put = (base: any, klass: any, name: string, apply: (addr: any) => void) => {
+        const off = fieldOffset(klass, name);
+        if (off >= 0) { try { apply(base.add(off)); } catch(_) {} }
+    };
+
+    const userId = forceJoinLocalUserId();
+    const userStr = Il2Cpp.string(userId);
+    const codeStr = Il2Cpp.string(forceJoinCode);
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    // clock object — keeps the forged room "open"
+    let clockPtr: any = NULL;
+    try {
+        const clock = ClockClass.alloc();
+        try { clock.method(".ctor", 0).invoke(); } catch(_) {}
+        try { clock.field("remainingSeconds").value = 86400; } catch(_) {}
+        try { clock.field("observedAt").value = nowSec; } catch(_) {}
+        try { clock.field("paused").value = false; } catch(_) {}
+        clockPtr = clock.handle;
+    } catch(_) {}
+
+    // vip settings / moderation — plain room defaults, present so nothing null-derefs
+    let vipSettingsPtr: any = NULL;
+    try {
+        const vs = VipSettingsClass.alloc();
+        try { vs.method(".ctor", 0).invoke(); } catch(_) {}
+        vipSettingsPtr = vs.handle;
+    } catch(_) {}
+    let vipModerationPtr: any = NULL;
+    try {
+        const vm = VipModerationClass.alloc();
+        try { vm.method(".ctor", 0).invoke(); } catch(_) {}
+        try { vm.field("bannedUsers").value = Il2Cpp.array(BanClass, 0).handle; } catch(_) {}
+        try { vm.field("history").value = Il2Cpp.array(HistoryClass, 0).handle; } catch(_) {}
+        vipModerationPtr = vm.handle;
+    } catch(_) {}
+
+    // members: just us, so owner / member checks pass; bans: empty
+    let membersPtr: any = NULL;
+    let membersArr: any = null;
+    try {
+        membersArr = Il2Cpp.array(StringClass, 1);
+        membersArr.elements.set(0, userStr.handle);
+        membersPtr = membersArr.handle;
+    } catch(_) {}
+    let bansArr: any = null;
+    let bansPtr: any = NULL;
+    try {
+        bansArr = Il2Cpp.array(StringClass, 0);
+        bansPtr = bansArr.handle;
+    } catch(_) {}
+
+    // ApiPrivateRoom struct — open, not members-only, no bans, owner = us
+    const roomSize: number = RoomClass.valueTypeSize;
+    const roomPtr = Memory.alloc(roomSize);
+    zero(roomPtr, roomSize);
+    put(roomPtr, RoomClass, "code", (a: any) => a.writePointer(codeStr.handle));
+    put(roomPtr, RoomClass, "ownerVIPExpiresAt", (a: any) => a.writeS64(0));
+    put(roomPtr, RoomClass, "expiresAt", (a: any) => a.writeS64(nowSec + 86400));
+    put(roomPtr, RoomClass, "clock", (a: any) => a.writePointer(clockPtr));
+    put(roomPtr, RoomClass, "vipSettings", (a: any) => a.writePointer(vipSettingsPtr));
+    put(roomPtr, RoomClass, "vipModeration", (a: any) => a.writePointer(vipModerationPtr));
+    put(roomPtr, RoomClass, "serverIsVipRoom", (a: any) => { a.writeU8(1); a.add(1).writeU8(0); });
+    put(roomPtr, RoomClass, "owner", (a: any) => a.writePointer(userStr.handle));
+    put(roomPtr, RoomClass, "members", (a: any) => a.writePointer(membersPtr));
+    // settings (ApiPrivateRoomSettings) stays zeroed: membersOnly=false, no mod rights, no FF
+
+    // PrivateRoomCommonResponse struct — succeeded, errorCode None
+    const respSize: number = ResponseClass.valueTypeSize;
+    const respPtr = Memory.alloc(respSize);
+    zero(respPtr, respSize);
+    put(respPtr, ResponseClass, "succeeded", (a: any) => a.writeU8(1));
+    put(respPtr, ResponseClass, "errorCode", (a: any) => a.writeS32(0));
+    const prOff = fieldOffset(ResponseClass, "privateRoom");
+    if (prOff >= 0) Memory.copy(respPtr.add(prOff), roomPtr, roomSize);
+    put(respPtr, ResponseClass, "bannedUsers", (a: any) => a.writePointer(bansPtr));
+
+    const response = new Il2Cpp.ValueType(respPtr, ResponseClass.type);
+    // keep the buffers / managed objects alive until the next forged answer
+    forceJoinKeep = [response, respPtr, roomPtr, userStr, codeStr, membersArr, bansArr];
+    return response;
+}
+
 function installForceJoinHooks() {
     if (forceJoinHooksInstalled) return;
     forceJoinHooksInstalled = true;
+
+    // The server payload parser — this is where "room not open / expired / banned"
+    // gets decided, so it is the place to hand back an open room while armed.
+    try {
+        const ApiClass = AssemblyCSharp.class("AnimalCompany.API.AnimalCompanyAPI");
+        const parse = ApiClass.method("ParsePrivateRoomResponse", 1);
+        parse.implementation = function (payload) {
+            if (!forceJoinActive()) return parse.invoke(payload);
+            try {
+                const forced = forceJoinMakeResponse();
+                console.log("[ForceJoin] forged private-room response for " + forceJoinCode);
+                return forced;
+            } catch (e) {
+                console.error("[ForceJoin] forge failed: " + e);
+                return parse.invoke(payload);
+            }
+        };
+        console.log("[ForceJoin] PrivateRoomCommonResponse parser hooked");
+    } catch (e) { console.error("[ForceJoin] Parse hook failed: " + e); }
+
+    // The RPC result handler — catches the case where the lookup task itself failed
+    // before the payload ever reached the parser.
+    try {
+        const ApiClass = AssemblyCSharp.class("AnimalCompany.API.AnimalCompanyAPI");
+        const handled = ApiClass.method("HandlePrivateRoomApiResponse", 1);
+        handled.implementation = function (task) {
+            if (!forceJoinActive()) return invokeInstance(handled, this, task);
+            try {
+                return forceJoinMakeResponse();
+            } catch (e) {
+                console.error("[ForceJoin] forge failed: " + e);
+                return invokeInstance(handled, this, task);
+            }
+        };
+        console.log("[ForceJoin] HandlePrivateRoomApiResponse hooked");
+    } catch (e) { console.error("[ForceJoin] Handle hook failed: " + e); }
+
+    // Arm the forge for the code typed on the room PC, then let the game submit
+    // normally so its own EnterRoom / CheckAndEnterRoom path does the joining.
     try {
         const RoomJoinProgramClass = AssemblyCSharp.class("AnimalCompany.RoomJoinComputerProgram");
-        const SessionPropertiesClass = AssemblyCSharp.class("AnimalCompany.SessionProperties");
         const onSubmit = RoomJoinProgramClass.method("OnSubmitCommand", 1);
         onSubmit.implementation = function (roomCode) {
-            if (!forceJoinAnyCodeEnabled) return invokeInstance(onSubmit, this, roomCode);
-            try {
-                const code = String(roomCode?.content ?? roomCode ?? "").trim();
-                if (!code) return invokeInstance(onSubmit, this, roomCode);
-                let props = null;
-                try { props = this.field("_sessionProperties").value; } catch(_) {}
-                if (!props || props.isNull?.()) {
-                    try {
-                        props = SessionPropertiesClass.alloc();
-                        props.method(".ctor", 0).invoke();
-                        this.field("_sessionProperties").value = props;
-                    } catch(_) {}
-                }
-                if (props && !props.isNull?.()) {
-                    try { props.field("friendlyFireEnabled").value = false; } catch(_) {}
-                    try { props.field("isPublic").value = false; } catch(_) {}
-                    try { props.field("specialEventEnabled").value = false; } catch(_) {}
-                }
-                try { this.field("_joinMessage").value = Il2Cpp.string("Joining " + code + "..."); } catch(_) {}
-                try { this.method("UpdateScreenOutput", 1).invoke(Il2Cpp.string("Joining " + code + "...")); } catch(_) {}
-                this.method("EnterRoom", 4).invoke(Il2Cpp.string(code), false, false, false);
-                console.log("[ForceJoin] EnterRoom(" + code + ") — private-room lookup skipped");
-                sendNotification("[Force Join] " + code, false);
-                return;
-            } catch (e) {
-                console.error("[ForceJoin] EnterRoom: " + e);
+            if (forceJoinAnyCodeEnabled) {
+                try {
+                    const code = String(roomCode?.content ?? roomCode ?? "").trim();
+                    if (code) {
+                        forceJoinCode = code;
+                        forceJoinUntil = Date.now() + 60000;
+                        console.log("[ForceJoin] armed for " + code);
+                        sendNotification("[Force Join] " + code, false);
+                    }
+                } catch (e) { console.error("[ForceJoin] arm: " + e); }
             }
             return invokeInstance(onSubmit, this, roomCode);
         };
         console.log("[ForceJoin] RoomJoinComputerProgram.OnSubmitCommand hooked");
-    } catch (e) {
-        console.error("[ForceJoin] hook failed: " + e);
-    }
+    } catch (e) { console.error("[ForceJoin] OnSubmitCommand hook failed: " + e); }
 }
 
 console.log([
