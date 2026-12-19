@@ -9361,7 +9361,7 @@ new ButtonInfo({
             } catch (_) {}
 
            
-            if (rightTrigger) {
+            if (rightPrimary) {
                 const forward = rightHandTransform
                     .method("get_forward")
                     .invoke();
