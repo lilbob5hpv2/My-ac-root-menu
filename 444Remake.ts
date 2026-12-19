@@ -368,7 +368,7 @@ function spawnMob(mobName, position, rotation = identityQuaternion) {
             "AnimalCompany.MobID",
             "UnityEngine.Vector3",
             "UnityEngine.Quaternion",
-            "OnBeforeSpawned",
+            acOnBeforeSpawnedName(),
             "Fusion.NetworkObjectSpawnDelegate",
             "System.String",
             "Fusion.NetworkObject"
@@ -389,7 +389,7 @@ function spawnMob(mobName, position, rotation = identityQuaternion) {
             "AnimalCompany.MobID",
             "UnityEngine.Vector3",
             "UnityEngine.Quaternion",
-            "OnBeforeSpawned",
+            acOnBeforeSpawnedName(),
             "Fusion.NetworkObjectSpawnDelegate",
             "System.String"
         ).invoke(
@@ -1637,7 +1637,7 @@ for (const [name, id] of VisualEffectAssetEntries) VisualEffectAssetTypes[name] 
 const VFXTypes: any = { ...NetworkVFXTypes, ...VisualEffectAssetTypes };
 const RPEARN_VFX_ENTRY: ClientVfxEntry = { label: "RPEarn", className: "AnimalCompany.VFX.RPEarn" };
 const version = "1.0.1";
-const menuName = "444 Mods | Anti Social"
+const menuName = "444 Mods"
 
 let menu = null;
 let reference = null;
@@ -1787,6 +1787,35 @@ let objectReference: any = null;
 let identityQuaternion: any = null;
 let beforeSpawnDelegate: any = null;
 let beforeSpawnDelegateClass: any = null;
+
+// Fusion.NetworkRunner.OnBeforeSpawned is a nested class — image.class("OnBeforeSpawned")
+// can't see nested classes. Go through NetworkRunner.tryNested first, and hand out the
+// exact parameter type name the bridge itself reports so overload() always matches.
+function acOnBeforeSpawnedClass(): any {
+    try {
+        const nr = Il2Cpp.domain.assembly("Fusion.Runtime").image.class("Fusion.NetworkRunner");
+        const nested = nr.tryNested("OnBeforeSpawned");
+        if (nested) return nested;
+    } catch(_) {}
+    try { return Il2Cpp.domain.assembly("Fusion.Runtime").image.class("OnBeforeSpawned"); } catch(_) {}
+    try { return Il2Cpp.domain.assembly("Fusion.Runtime").image.class("Fusion.NetworkRunner.OnBeforeSpawned"); } catch(_) {}
+    return null;
+}
+let acOnBeforeSpawnedNameCache: string | null = null;
+function acOnBeforeSpawnedName(): string {
+    if (acOnBeforeSpawnedNameCache) return acOnBeforeSpawnedNameCache;
+    try {
+        const c = acOnBeforeSpawnedClass();
+        if (c) {
+            try {
+                const n = c.type.name;
+                if (n) { acOnBeforeSpawnedNameCache = String(n); return acOnBeforeSpawnedNameCache; }
+            } catch(_) {}
+        }
+    } catch(_) {}
+    acOnBeforeSpawnedNameCache = "OnBeforeSpawned";
+    return acOnBeforeSpawnedNameCache;
+}
 let validatorBypassEnabled = false;
 let _mobSpawnOrigXYZ: {x: number, y: number, z: number} | null = null;
 const mobIdValueCache: { [name: string]: any } = {};
@@ -1846,9 +1875,7 @@ function enableMobValidatorBypass() {
 function getBeforeMobSpawnDelegate() {
     if (beforeSpawnDelegate) return beforeSpawnDelegate;
 
-    beforeSpawnDelegateClass = Il2Cpp.domain
-        .assembly("Fusion.Runtime")
-        .image.class("OnBeforeSpawned");
+    beforeSpawnDelegateClass = acOnBeforeSpawnedClass();
 
     const validator = Il2Cpp.domain
         .assembly("AnimalCompany")
@@ -2839,7 +2866,7 @@ function toggleColliders(enabled) {
         const source = getItemSpawnSourceDefault();
         try {
             const spawned = PrefabGen.method("SpawnItem", 5)
-                .overload("System.String", "UnityEngine.Vector3", "UnityEngine.Quaternion", "OnBeforeSpawned", "AnimalCompany.ItemSpawnSource")
+                .overload("System.String", "UnityEngine.Vector3", "UnityEngine.Quaternion", acOnBeforeSpawnedName(), "AnimalCompany.ItemSpawnSource")
                 .invoke(id, pos, rot, onBeforeSpawned, source);
             if (spawned && !spawned.isNull?.()) return spawned;
         } catch(_) {}
@@ -2860,7 +2887,7 @@ function toggleColliders(enabled) {
             const prefab = PrefabGen.method("GetItemPrefab", 1).invoke(Il2Cpp.string(itemID));
             if (!prefab || prefab.isNull?.()) return null;
             const spawned = PrefabGen.method("SpawnItem", 5)
-                .overload("AnimalCompany.GrabbableItemPrefab", "UnityEngine.Vector3", "UnityEngine.Quaternion", "OnBeforeSpawned", "AnimalCompany.ItemSpawnSource")
+                .overload("AnimalCompany.GrabbableItemPrefab", "UnityEngine.Vector3", "UnityEngine.Quaternion", acOnBeforeSpawnedName(), "AnimalCompany.ItemSpawnSource")
                 .invoke(prefab, pos, rot, onBeforeSpawned, getItemSpawnSourceDefault());
             if (spawned && !spawned.isNull?.()) return spawned;
         } catch(_) {}
@@ -3010,9 +3037,7 @@ function enableMobValidatorBypass() {
 function getBeforeMobSpawnDelegate() {
     if (_beforeSpawnDelegate) return _beforeSpawnDelegate;
     try {
-        _beforeSpawnDelegateClass = Il2Cpp.domain
-            .assembly("Fusion.Runtime")
-            .image.class("OnBeforeSpawned");
+        _beforeSpawnDelegateClass = acOnBeforeSpawnedClass();
         const validator = Il2Cpp.domain
             .assembly("AnimalCompany")
             .image.class("AnimalCompany.MobSpawnValidator");
@@ -3060,7 +3085,7 @@ function spawnMobAtPos(mobEntry: { name: string; id: number }, pos: any, rot: an
                     "AnimalCompany.MobID",
                     "UnityEngine.Vector3",
                     "UnityEngine.Quaternion",
-                    "OnBeforeSpawned",
+                    acOnBeforeSpawnedName(),
                     "Fusion.NetworkObjectSpawnDelegate",
                     "System.String"
                 ).invoke(mobId, pos, rot, getBeforeMobSpawnDelegate(), NULL, Il2Cpp.string("mod"));
@@ -3076,7 +3101,7 @@ function spawnMobAtPos(mobEntry: { name: string; id: number }, pos: any, rot: an
                 "AnimalCompany.MobID",
                 "UnityEngine.Vector3",
                 "UnityEngine.Quaternion",
-                "OnBeforeSpawned",
+                acOnBeforeSpawnedName(),
                 "Fusion.NetworkObjectSpawnDelegate",
                 "System.String"
             ).invoke(
@@ -3844,7 +3869,7 @@ function spawnNetworkPrefab(prefabName: string, pos: any, rot: any) {
                         for (const m of runner.method("Spawn").overloads()) {
                             if (m.parameterCount !== 6 || m.isGeneric) continue;
                             const p = m.parameters;
-                            if (p[0].type.name.includes("Fusion.NetworkObject") &&
+                            if (p[0].type.name === "Fusion.NetworkObject" &&
                                 p[1].type.name.startsWith("System.Nullable") && p[1].type.name.includes("Vector3") &&
                                 p[2].type.name.startsWith("System.Nullable") && p[2].type.name.includes("Quaternion") &&
                                 p[3].type.name.startsWith("System.Nullable") && p[3].type.name.includes("PlayerRef") &&
@@ -4425,6 +4450,15 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     try { mapMachine.field("_useDevMode").value = true; } catch(_) {}
                     tryCallNames(mapMachine, ["set_useDevMode"], 1, true);
                     tryCallNames(mapMachine, ["RefreshDevMode", "Reload", "RefreshButtons", "UpdateButtons", "OpenDevMenu", "OpenDevPanel"], 0);
+                }
+            } catch(_) {}
+            // the watch dev menu lives on PlayerWatchDevMenuMediator
+            try {
+                if (PlayerWatchDevMenuMediatorClass) {
+                    const mediator = Object.method("FindObjectOfType", 1).inflate(PlayerWatchDevMenuMediatorClass).invoke();
+                    if (mediator && !mediator.isNull?.()) {
+                        tryCallNames(mediator, ["DebugToggleDevMenu", "DebugToggleSettingsMenu"], 0);
+                    }
                 }
             } catch(_) {}
         } catch(_) {}
@@ -7489,7 +7523,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     buttonText: "Exit WL",
                     method: () => { currentCategory = 5; currentPage = 0; },
                     isTogglable: false,
-                    toolTip: "discord.gg/H7RgJM4Cnj"
+                    toolTip: ""
                 }));
             }
         } catch(_) {}
@@ -8985,7 +9019,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "Exit Soundboard",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Play Sounds",
@@ -8995,7 +9029,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     sendNotification("Sounds loaded!", false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Reload Sounds",
@@ -9005,13 +9039,13 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     sendNotification("Sounds reloaded!", false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Stop All",
                 method: () => { stopSound(); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             })
         ];
         try {
@@ -9039,7 +9073,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     buttonText: nameOnly,
                     method: () => { playSound(filePath); },
                     isTogglable: false,
-                    toolTip: "discord.gg/H7RgJM4Cnj"
+                    toolTip: ""
                 }));
             }
         } catch(e) {
@@ -9071,115 +9105,115 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "Settings",
                 method: () => { currentCategory = 2; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Movement mods",
                 method: () => { currentCategory = 3; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Player mods",
                 method: () => { currentCategory = 4; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Whitelist mods",
                 method: () => { currentCategory = 5; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Item mods",
                 method: () => { currentCategory = 6; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Spawning",
                 method: () => { currentCategory = 7; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Gun mods",
                 method: () => { currentCategory = 8; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Over Powered",
                 method: () => { currentCategory = 9; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Stuff",
                 method: () => { currentCategory = 11; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Unity Explorer",
                 method: () => { currentCategory = 16; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Themes",
                 method: () => { currentCategory = 12; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Stuff",
                 method: () => { currentCategory = 13; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits",
                 method: () => { currentCategory = 14; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Raid",
                 method: () => { currentCategory = 15; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX",
                 method: () => { currentCategory = 17; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Other Players",
                 method: () => { currentCategory = 16; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Arena",
                 method: () => { currentCategory = 18; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Name Changer",
                 method: () => { currentCategory = 19; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Soundboard",
                 method: () => { rebuildSoundboardButtons(); currentCategory = 20; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
         ],
@@ -9195,7 +9229,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     } catch(e) { console.error("[Disconnect]", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "PreviousPage",
@@ -9219,7 +9253,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "GlobalReturn",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
 
@@ -9228,7 +9262,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "Exit Settings",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "FPS Booster",
@@ -9253,7 +9287,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     sendNotification("<color=grey>[</color><color=#8000ff>MENU</color><color=grey>]</color> " + "New item index: " + itemIDs[itemIndex], false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Change VFX ID",
@@ -9266,7 +9300,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     sendNotification("<color=grey>[</color><color=#8000ff>MENU</color><color=grey>]</color> VFX: " + vfxName + " (" + vfxKind + " " + vfxId + ")", false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Log VFX IDs",
@@ -9280,7 +9314,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     } catch(e) { console.error("[VFX] Log failed:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Dump Laser Info",
@@ -9288,7 +9322,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     dumpLaserAndMiningLaserInfo();
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),            new ButtonInfo({
                 buttonText: "Change Mob ID",
                 method: () => {
@@ -9301,7 +9335,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     sendNotification("<color=grey>[</color><color=#8000ff>MENU</color><color=grey>]</color> Mob: " + mobIDs[mobIndex].name + " (id=" + mobIDs[mobIndex].id + ")", false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Change Prefab ID",
@@ -9315,7 +9349,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     sendNotification("<color=grey>[</color><color=#8000ff>MENU</color><color=grey>]</color> Prefab: " + prefabIDs[prefabIndex], false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
         [
@@ -9323,7 +9357,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "Exit Movement mods",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
         buttonText: "Fly",
@@ -9364,7 +9398,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             } catch(e) { console.error("Fly:", e); }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
     buttonText: "Hand Fly",
@@ -9416,7 +9450,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Platforms",
@@ -9461,7 +9495,7 @@ new ButtonInfo({
                         updateHandPlatform(rightHandTransform, rightGrab, prevRightGrab, "right");
                     } catch(e) { console.error("Platforms:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
         buttonText: "Long Arms",
@@ -9471,7 +9505,7 @@ new ButtonInfo({
         disableMethod: () => {
           getTransform(GTPlayer).method("set_localScale").invoke(oneVector);
         },
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
             new ButtonInfo({
         buttonText: "Longer Arms",
@@ -9481,7 +9515,7 @@ new ButtonInfo({
         disableMethod: () => {
           getTransform(GTPlayer).method("set_localScale").invoke(oneVector);
         },
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
                   new ButtonInfo({
         buttonText: "Longerer Arms",
@@ -9491,7 +9525,7 @@ new ButtonInfo({
         disableMethod: () => {
           getTransform(GTPlayer).method("set_localScale").invoke(oneVector);
         },
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
                   new ButtonInfo({
         buttonText: "Longererer Arms",
@@ -9501,7 +9535,7 @@ new ButtonInfo({
         disableMethod: () => {
           getTransform(GTPlayer).method("set_localScale").invoke(oneVector);
         },
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 
         ],
@@ -9510,7 +9544,7 @@ new ButtonInfo({
                 buttonText: "Exit Player mods",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         new ButtonInfo({
         buttonText: "Invisible Toggleable",
@@ -9531,7 +9565,7 @@ new ButtonInfo({
           bodyRootTF.method("set_position").invoke(getTransform(headCollider).method("get_position").invoke());
         },
           isTogglable: true,
-          toolTip: "discord.gg/H7RgJM4Cnj"
+          toolTip: ""
         }),
 new ButtonInfo({
       buttonText: "Invincible",
@@ -9544,14 +9578,14 @@ new ButtonInfo({
         localPlayer.method("set_isInvincible").invoke(false);
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Inf Health",
     enableMethod: () => { infHealthEnabled = true; sendNotification("Inf Health ON", false); },
     disableMethod: () => { infHealthEnabled = false; sendNotification("Inf Health OFF", false); },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Blue Name Tags",
@@ -9559,7 +9593,7 @@ new ButtonInfo({
     disableMethod: () => { nameTagsEnabled = false; destroyOverlayEntries(playerNameTagEntries); sendNotification("Blue Name Tags OFF", false); },
     isTogglable: true,
     method: () => { updatePlayerNameTags(); },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Arena ESP",
@@ -9567,7 +9601,7 @@ new ButtonInfo({
     disableMethod: () => { arenaEspEnabled = false; destroyOverlayEntries(playerEspEntries); sendNotification("Arena ESP OFF", false); },
     isTogglable: true,
     method: () => { updatePlayerEspOverlays(); },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Dual Revolver Punch Launch",
@@ -9612,7 +9646,7 @@ new ButtonInfo({
             }
         } catch(e) { console.error("Dual Revolver Punch Launch:", e); }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
         ],
         [
@@ -9620,13 +9654,13 @@ new ButtonInfo({
                 buttonText: "Exit Other Players",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Whitelist mods",
                 method: () => { currentCategory = 10; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
         [
@@ -9634,7 +9668,7 @@ new ButtonInfo({
                 buttonText: "Exit Item mods",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
             buttonText: "Spawn Copy Of Held",
@@ -9673,7 +9707,7 @@ new ButtonInfo({
                 } catch(e) { sendNotification("Spawn Copy: " + e, false); }
             },
             isTogglable: false,
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
                new ButtonInfo({
             buttonText: "No Gravity On Held Item",
@@ -9725,7 +9759,7 @@ new ButtonInfo({
                 const d = (buttons.flat().find(b => b.buttonText === "No Gravity On Held Item")?.method as any)?._disable;
                 if (d) d();
             },
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
 new ButtonInfo({
     buttonText: "No Gravity On All Items",
@@ -9834,7 +9868,7 @@ new ButtonInfo({
         const d = (buttons.flat().find(b => b.buttonText === "No Gravity On All Items")?.method as any)?._disable;
         if (d) d();
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
             buttonText: "Scale all items",
@@ -9860,7 +9894,7 @@ new ButtonInfo({
               } catch (e) { console.error(e); }
             },
             isTogglable: true,
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
           }),
             new ButtonInfo({
                 buttonText: "Add to Bag",
@@ -9990,7 +10024,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Add to Bag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
     new ButtonInfo({
         buttonText: "Custom hue Held Item",
@@ -10012,7 +10046,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
     new ButtonInfo({
         buttonText: "Custom saturation Held Item",
@@ -10034,7 +10068,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
                   new ButtonInfo({
         buttonText: "Custom Scale Held Item",
@@ -10056,7 +10090,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
             new ButtonInfo({
     buttonText: "Rainbow Held Item",
@@ -10085,7 +10119,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Rainbow All Items",
@@ -10128,7 +10162,7 @@ new ButtonInfo({
       }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "random Held Item",
@@ -10160,7 +10194,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Fast Random Held Item",
@@ -10198,7 +10232,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "random All Items",
@@ -10236,7 +10270,7 @@ new ButtonInfo({
       }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 
         ],
@@ -10245,31 +10279,31 @@ new ButtonInfo({
                 buttonText: "Regular Items",
                 method: () => { currentCategory = 21; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Colored Items",
                 method: () => { currentCategory = 22; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Mob Spawn",
                 method: () => { currentCategory = 23; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Prefab Spawn",
                 method: () => { currentCategory = 24; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "VFX Spawn",
                 method: () => { currentCategory = 25; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
         [
@@ -10277,7 +10311,7 @@ new ButtonInfo({
                 buttonText: "Exit Gun mods",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
         buttonText: "Disintegrate Gun",
@@ -10334,7 +10368,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
             new ButtonInfo({
               buttonText: "TP ALL Gun",
@@ -10360,7 +10394,7 @@ new ButtonInfo({
                 }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
             new ButtonInfo({
               buttonText: "Orbit Players",
@@ -10390,7 +10424,7 @@ new ButtonInfo({
                 }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
             new ButtonInfo({
               buttonText: "Orbit Players Fast",
@@ -10420,7 +10454,7 @@ new ButtonInfo({
                 }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
             new ButtonInfo({
               buttonText: "Give Fly Gun",
@@ -10449,7 +10483,7 @@ new ButtonInfo({
                 }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Kick Gun",
@@ -10491,7 +10525,7 @@ new ButtonInfo({
                     } catch(e) { console.error("Kick Gun error:", e); }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Kick All",
@@ -10512,7 +10546,7 @@ new ButtonInfo({
                     } catch(e) { console.error("Kick All error:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                        new ButtonInfo({
                 buttonText: "Spam Kick All",
@@ -10524,7 +10558,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Ban Gun",
@@ -10566,7 +10600,7 @@ new ButtonInfo({
                     } catch(e) { console.error("Kick Gun error:", e); }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
               buttonText: "Get Player Info Gun",
@@ -10583,7 +10617,7 @@ new ButtonInfo({
                 } catch(e) { console.error("Get Player Info Gun:", e); }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
             new ButtonInfo({
               buttonText: "Delete Player Gun",
@@ -10611,7 +10645,7 @@ new ButtonInfo({
                 } catch(e) { console.error("Delete Player Gun:", e); }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Bring All Items Gun",
@@ -10656,7 +10690,7 @@ new ButtonInfo({
                 } catch(e) { console.error("Bring All Items Gun:", e); }
               },
               isTogglable: true,
-              toolTip: "discord.gg/H7RgJM4Cnj"
+              toolTip: ""
             }),
 new ButtonInfo({
         buttonText: "Stinky Gun",
@@ -10679,7 +10713,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
         ],
         [
@@ -10687,7 +10721,7 @@ new ButtonInfo({
                 buttonText: "Exit Over Powered",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Homelander",
@@ -10695,7 +10729,7 @@ new ButtonInfo({
                 disableMethod: () => { homelanderEnabled = false; stopHomelanderLasers(); sendNotification("Homelander OFF", false); },
                 method: () => { updateHomelanderLasers(); },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),            new ButtonInfo({
                 buttonText: "Give Masterclient",
                 isTogglable: false,
@@ -10730,7 +10764,7 @@ new ButtonInfo({
                 buttonText: "Saturn Clones",
                 isTogglable: false,
                 method: () => { startSaturnCloneSpawnSequence(); },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Rig Spam",
@@ -10738,7 +10772,7 @@ new ButtonInfo({
                     sendNotification("Rig Spam disabled", false);
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Repeat Voice (Trigger)",
@@ -10752,7 +10786,7 @@ new ButtonInfo({
                         spawnForwardLaunchedNetworkPrefab("NetPlayer", rightHandTransform, 18.0, 1.0);
                     } catch(e) { console.error("Spawn NetPlayer Trigger:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Rig Follow",
@@ -10814,7 +10848,7 @@ new ButtonInfo({
                         }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
             buttonText: "Set Shredder Nuts",
@@ -10832,19 +10866,19 @@ new ButtonInfo({
                 } catch(e) { sendNotification("Shredder error: " + e, false); }
             },
             isTogglable: false,
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
         new ButtonInfo({
             buttonText: "Shredder Nuts +",
             method: () => { customShredderNuts = Math.min(customShredderNuts + 100000, 999999999); sendNotification("Shredder nuts: " + customShredderNuts, false); },
             isTogglable: false,
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
         new ButtonInfo({
             buttonText: "Shredder Nuts -",
             method: () => { customShredderNuts = Math.max(customShredderNuts - 10, 0); sendNotification("Shredder nuts: " + customShredderNuts, false); },
             isTogglable: false,
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
         new ButtonInfo({
             buttonText: "Spawn Full Shredder",
@@ -10870,7 +10904,7 @@ new ButtonInfo({
                     sendNotification("Spawned full shredder " + customShredderNuts + " nuts", false);
                 } catch(e) { sendNotification("Shredder spawn error: " + e, false); console.error("[FullShredder]", e); }
             },
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
                     new ButtonInfo({
                 buttonText: "Bounce All",
@@ -10892,7 +10926,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Bounce All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Stinky All",
@@ -10911,7 +10945,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Stinky All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Rainbow All",
@@ -10938,7 +10972,7 @@ new ButtonInfo({
                     } catch(e) {}
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 new ButtonInfo({
     buttonText: "Shake All Screens",
@@ -10976,7 +11010,7 @@ new ButtonInfo({
         } catch (e) {}
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Jelly All",
@@ -11010,7 +11044,7 @@ new ButtonInfo({
         } catch (e) {}
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Radioactive All",
@@ -11045,7 +11079,7 @@ new ButtonInfo({
         } catch (e) {}
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Remove All Gravity",
@@ -11064,7 +11098,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All Big: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Yeet Board Spam",
@@ -11087,7 +11121,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Yeet Spam:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
     buttonText: "Muffle All Voices",
@@ -11118,7 +11152,7 @@ new ButtonInfo({
         } catch (e) {}
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Squeaky All Voices",
@@ -11149,7 +11183,7 @@ new ButtonInfo({
         } catch (e) {}
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
         buttonText: "Blind Gun",
@@ -11172,7 +11206,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
     buttonText: "aids all...",
@@ -11200,7 +11234,7 @@ new ButtonInfo({
         } catch(e) {}
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Steal Items (gun)",
@@ -11225,13 +11259,13 @@ new ButtonInfo({
                         }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                             new ButtonInfo({
                     buttonText: "Give Money All",
                     method: () => { giveMoneyAllTest(); },
                     isTogglable: false,
-                    toolTip: "discord.gg/H7RgJM4Cnj"
+                    toolTip: ""
                 }),
         new ButtonInfo({
                 buttonText: "Bypass Sell Limit",
@@ -11250,14 +11284,14 @@ new ButtonInfo({
                     } catch (e) { }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),    
             new ButtonInfo({
                 buttonText: "Multi Buy",
                 enableMethod: () => { multiBuyEnabled = true; sendNotification("Multi Buy ON x" + multiBuyAmount, false); },
                 disableMethod: () => { multiBuyEnabled = false; sendNotification("Multi Buy OFF", false); },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Change Multi Buy",
@@ -11267,21 +11301,21 @@ new ButtonInfo({
                     sendNotification("Multi Buy x" + multiBuyAmount, false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Grant All Stash Slots",
                 enableMethod: () => { forceAllStashSlotsEnabled = true; sendNotification("Grant All Stash Slots ON", false); },
                 disableMethod: () => { forceAllStashSlotsEnabled = false; sendNotification("Grant All Stash Slots OFF", false); },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "No Container Restrictions",
                 enableMethod: () => { containerFreedomAuraEnabled = true; sendNotification("No Container Restrictions ON", false); },
                 disableMethod: () => { containerFreedomAuraEnabled = false; sendNotification("No Container Restrictions OFF", false); },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPG Hands All",
@@ -11321,7 +11355,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("RPG Hands All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Boomspear Hands All",
@@ -11361,7 +11395,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("RPG Hands All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Egg Hands All",
@@ -11401,7 +11435,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("RPG Hands All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),               
             new ButtonInfo({
                 buttonText: "Dog Rocket Hands All",
@@ -11441,7 +11475,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("RPG Hands All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Buggy Hands",
@@ -11460,7 +11494,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Buggy Hands:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Add Item to Stash (NW)",
@@ -11468,7 +11502,7 @@ new ButtonInfo({
                 method: () => {
                     addSelectedItemToStash();
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Blackhole Launcher",
@@ -11487,7 +11521,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Buggy Hands:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "its raining henssss",
@@ -11529,7 +11563,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Swarm Spammer",
@@ -11571,7 +11605,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
         buttonText: "Sell All Items",
@@ -11594,7 +11628,7 @@ new ButtonInfo({
             } catch(e) { sendNotification("Sell All: " + e, false); }
         },
         isTogglable: false,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
     }),
     new ButtonInfo({
         buttonText: "Save Machine No Limit",
@@ -11640,7 +11674,7 @@ new ButtonInfo({
             } catch(e) { sendNotification("Save Machine Bypass: " + e, false); }
         },
         isTogglable: false,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
     }),
     new ButtonInfo({
         buttonText: "Kidnap Gun",
@@ -11682,7 +11716,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Kidnap w/ Grip",
@@ -11763,7 +11797,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
            new ButtonInfo({
                 buttonText: "Item Launcher",
@@ -11783,7 +11817,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 new ButtonInfo({
     buttonText: "Bomb Arrow Launcher",
@@ -11810,7 +11844,7 @@ new ButtonInfo({
 
         } catch(e) { console.error("Item Launcher:", e); }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Right Hand Duper",
@@ -11826,7 +11860,7 @@ new ButtonInfo({
                         spawnHeldItemDuplicateForPlayer(player, 14.0);
                     } catch(e) { console.error("Right Hand Duper:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Give Fly All",
@@ -11851,7 +11885,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Give Fly All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Item Launcher All",
@@ -11897,7 +11931,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "All Player Gun Buffs",
@@ -11917,7 +11951,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("All Player Gun Buffs:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Item Rain",
@@ -11937,7 +11971,7 @@ new ButtonInfo({
                         spawnItemAtPos(itemIDs[itemIndex], spawnPos, identityQuaternion);
                     } catch(e) { console.error("Item Rain:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Grenade Projectile Rain",
@@ -11963,7 +11997,7 @@ new ButtonInfo({
                         spawnNetworkPrefab("GrenadeProjectile", spawnPos, grenadeRainRot);
                     } catch(e) { console.error("Grenade Projectile Rain:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPG Rocket Rain",
@@ -11994,7 +12028,7 @@ new ButtonInfo({
                         spawnNetworkPrefab("RPGRocket", spawnPos, meteorRot);
                     } catch(e) { console.error("RPG Rocket Rain:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
     buttonText: "Goop Spammer",
@@ -12061,7 +12095,7 @@ new ButtonInfo({
         }
     },
 
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Goopfish Pointer Spammer",
@@ -12134,7 +12168,7 @@ new ButtonInfo({
         }
     },
 
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
     }),
     
             new ButtonInfo({
@@ -12150,7 +12184,7 @@ new ButtonInfo({
                         spawnGoopBurstAtTransform(bodyTf, 56, 100, 1, 2.2, 5.2);
                     } catch(e) { console.error("Piss Mod:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Grab Selling Machine",
@@ -12197,7 +12231,7 @@ new ButtonInfo({
                         tf.method("set_rotation").invoke(getLaunchRotation(rightHandTransform, forward, up));
                     } catch(e) { console.error("Grab Selling Machine:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Mob Orbit",
@@ -12233,7 +12267,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Mob Orbit:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Prefab Orbit",
@@ -12283,7 +12317,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Prefab Orbit:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                                     new ButtonInfo({
                 buttonText: "Insta Kill Gun",
@@ -12305,7 +12339,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Insta Kill Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Insta Kill All",
@@ -12322,7 +12356,7 @@ new ButtonInfo({
                     } catch(e) { console.error("Insta Kill All:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Spaz Explode Machine",
@@ -12359,7 +12393,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Spaz Explode Machine:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Recover Selling Machine",
@@ -12378,7 +12412,7 @@ new ButtonInfo({
                         sendNotification("Recovered all machines!", false);
                     } catch(e) {}
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Spam Start Selling",
@@ -12398,7 +12432,7 @@ new ButtonInfo({
                         }
                     } catch(e) {}
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 new ButtonInfo({
     buttonText: "Snowball Launcher",
@@ -12418,7 +12452,7 @@ new ButtonInfo({
             }
         } catch(e) { console.error("Item Launcher:", e); }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Lag All Items",
@@ -12449,7 +12483,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Lag All Items:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Cage All Players",
@@ -12516,7 +12550,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Cage All Players:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Delete All Lobby Items",
@@ -12549,7 +12583,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Delete All Lobby Items: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Spawn NetPlayer Trigger",
@@ -12563,13 +12597,13 @@ new ButtonInfo({
                         spawnForwardLaunchedNetworkPrefab("NetPlayer", rightHandTransform, 18.0, 1.0);
                     } catch(e) { console.error("Spawn NetPlayer Trigger:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                   new ButtonInfo({
         buttonText: "Stash Dupe",
         method: () => stashDupeEnabled = true,
         disableMethod: () => stashDupeEnabled = false,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
         buttonText: "Change Eject Dupe Amount",
@@ -12583,7 +12617,7 @@ new ButtonInfo({
           );
         },
         isTogglable: false,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
      new ButtonInfo({
 buttonText: "Rocket Launcher",
@@ -12607,7 +12641,7 @@ buttonText: "Rocket Launcher",
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Ducky Rocket",
@@ -12720,7 +12754,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "RPG Out Of Head",
@@ -12734,7 +12768,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
 buttonText: "Rocket + Boomspear Hands",
@@ -12761,7 +12795,7 @@ buttonText: "Rocket + Boomspear Hands",
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
 buttonText: "Egg + Robot Dog RPG Hands",
@@ -12788,7 +12822,7 @@ buttonText: "Egg + Robot Dog RPG Hands",
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
      new ButtonInfo({
 buttonText: "Bootzooka Launcher",
@@ -12812,7 +12846,7 @@ buttonText: "Bootzooka Launcher",
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "flaregun",
@@ -12836,7 +12870,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Flaregun Launcher",
@@ -12852,7 +12886,7 @@ new ButtonInfo({
                         spawnForwardLaunchedNetworkPrefab("FlareGunProjectile", handTransform, 60.0, 1.0);
                     } catch(e) { console.error("[Flare]", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Grenade Launcher",
@@ -12895,7 +12929,7 @@ new ButtonInfo({
                         console.error("Push Everyone Gun error:", e);
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 new ButtonInfo({
     buttonText: "boomspear",
@@ -12919,7 +12953,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Robot Dog RPG",
@@ -12943,7 +12977,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
       new ButtonInfo({
         buttonText: "ChristmasBox Orbit self",
@@ -12992,7 +13026,7 @@ new ButtonInfo({
           orbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
     buttonText: "egg",
@@ -13016,7 +13050,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
       new ButtonInfo({
         buttonText: "Christmas Present Tower",
@@ -13066,7 +13100,7 @@ new ButtonInfo({
           orbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
         buttonText: "Christmas Present Dome",
@@ -13161,7 +13195,7 @@ new ButtonInfo({
           orbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
         buttonText: "Selling Machine Dome",
@@ -13259,7 +13293,7 @@ new ButtonInfo({
           orbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
       new ButtonInfo({
         buttonText: "Sellingmachine Orbit self",
@@ -13306,7 +13340,7 @@ new ButtonInfo({
           orbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
         new ButtonInfo({
         buttonText: "Sellingmachine Tower Orbit",
@@ -13349,7 +13383,7 @@ new ButtonInfo({
           sendNotification("Selling machine tower frozen in place", false);
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
       new ButtonInfo({
         buttonText: "Moon Buggy Orbit self",
@@ -13398,7 +13432,7 @@ new ButtonInfo({
           buggyOrbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
       new ButtonInfo({
         buttonText: "Tree Forest Orbit",
@@ -13449,28 +13483,28 @@ new ButtonInfo({
           sharkOrbiters = [];
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
 new ButtonInfo({
     buttonText: "Infinite Ammo",
     enableMethod: () => { InfAmmo = true; },
     disableMethod: () => { InfAmmo = false; },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "No Recoil",
     enableMethod: () => { noRecoil = true; },
     disableMethod: () => { noRecoil = false; },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "No Shotgun Cooldown",
     enableMethod: () => { noShotgunCooldown = true; },
     disableMethod: () => { noShotgunCooldown = false; },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
         buttonText: "Rapid Fire",
@@ -13498,7 +13532,7 @@ new ButtonInfo({
             const fireHeldRapid = (held: any, pressed: boolean) => {
               if (!held || !pressed) return;
               if (time <= rapidFirePulseDelay) return;
-              rapidFirePulseDelay = time + 0.018;
+              rapidFirePulseDelay = time + 0.05;
               try {
                 const heldClassName = String(held.class?.type?.name ?? "").toLowerCase();
                 try { applyGunBuffsToGrabbable(held, false); } catch(_) {}
@@ -13553,7 +13587,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
             new ButtonInfo({
                 buttonText: "Nut Pickup Gun",
@@ -13572,7 +13606,7 @@ new ButtonInfo({
                         } catch(e) { sendNotification("Nut Pickup Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Ammo Pickup Gun",
@@ -13591,7 +13625,7 @@ new ButtonInfo({
                         } catch(e) { sendNotification("Ammo Pickup Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Dump Net Objects",
@@ -13627,7 +13661,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                 new ButtonInfo({
                 buttonText: "Unlock All",
@@ -13744,7 +13778,7 @@ new ButtonInfo({
                         sendNotification("Unlocked " + unlockedItems + " items + " + unlockedAvatarItems + " cosmetics (dev included)!", false);
                     } catch(e) { sendNotification("Unlock All: " + e, false); console.error("[UnlockAll]", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Dev Mode",
@@ -13781,7 +13815,7 @@ new ButtonInfo({
                         sendNotification("Dev mode enabled!", false);
                     } catch(e) { sendNotification("Give Dev: " + e, false); console.error("[GiveDev]", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Force Dev Mode",
@@ -13795,7 +13829,7 @@ new ButtonInfo({
                     sendNotification("Force Dev Mode OFF", false);
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Dump Menu TXT",
@@ -13805,14 +13839,14 @@ new ButtonInfo({
                     else sendNotification("Dump menu failed", false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Inf Damage",
                 enableMethod: () => { infDamage = true; },
                 disableMethod: () => { infDamage = false; },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
         
@@ -13821,7 +13855,7 @@ new ButtonInfo({
                 buttonText: "Exit Whitelist mods",
                 method: () => { currentCategory = 5; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Toggle Whitelist",
@@ -13831,7 +13865,7 @@ new ButtonInfo({
                     reloadMenu();
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Gun Add",
@@ -13854,7 +13888,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Gun Add:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Gun Remove",
@@ -13877,7 +13911,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Gun Remove:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Clear Whitelist",
@@ -13886,7 +13920,7 @@ new ButtonInfo({
                     sendNotification("Whitelist cleared!", false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "List Whitelist",
@@ -13895,7 +13929,7 @@ new ButtonInfo({
                     sendNotification("WL: " + whitelist.join(", "), false, 8);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Give Fly Gun",
@@ -13922,7 +13956,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Give Fly Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Give Bag Bomb Gun",
@@ -13971,7 +14005,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Give Bag Bomb Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Give Items Gun",
@@ -13995,7 +14029,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Give Items Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Revive WL Gun",
@@ -14028,7 +14062,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Revive WL Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL TP To Me Gun",
@@ -14050,7 +14084,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL TP To Me:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Launch Gun",
@@ -14069,7 +14103,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Launch:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Selling Orbit Gun",
@@ -14134,7 +14168,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("WL Selling Orbit Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Orbit All Target Gun",
@@ -14174,7 +14208,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("WL Orbit All Target Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Piss Gun",
@@ -14199,7 +14233,7 @@ new ButtonInfo({
                         spawnGoopBurstAtTransform(getTransform(wlPissTarget), 56, 100, 1, 2.2, 5.2);
                     } catch(e) { console.error("WL Piss Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Gun Buff Target Gun",
@@ -14225,7 +14259,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("WL Gun Buff Target Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Right Hand Duper Gun",
@@ -14250,7 +14284,7 @@ new ButtonInfo({
                         spawnHeldItemDuplicateForPlayer(wlRightHandDuperTarget, 12.5);
                     } catch(e) { console.error("WL Right Hand Duper Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Item Duper Hand Gun",
@@ -14276,7 +14310,7 @@ new ButtonInfo({
                         spawnHeldItemDuplicateForPlayer(wlItemDuperHandTarget, 12.5);
                     } catch(e) { console.error("WL Item Duper Hand Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Stash Eject Duper Gun",
@@ -14301,7 +14335,7 @@ new ButtonInfo({
                         try { spawnHeldItemEjectBurstForPlayer(wlStashEjectDuperTarget, Math.max(2, ejectDupeAmount)); } catch(_) {}
                     } catch(e) { console.error("WL Stash Eject Duper Gun:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Kill Gun",
@@ -14320,7 +14354,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Kill:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Stinky Gun",
@@ -14339,7 +14373,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Stinky:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Color Gun",
@@ -14359,7 +14393,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Color:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Speed Buff Gun",
@@ -14378,7 +14412,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Speed Buff:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL AntiGrav Gun",
@@ -14397,7 +14431,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL AntiGrav:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Scale Big Gun",
@@ -14417,7 +14451,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Scale Big:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Scale Tiny Gun",
@@ -14437,7 +14471,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Scale Tiny:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Stun Gun",
@@ -14457,7 +14491,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Stun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Invisible Gun",
@@ -14477,7 +14511,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Invisible:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Disintegrate Gun",
@@ -14507,7 +14541,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Disintegrate Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Freeze Gun",
@@ -14527,7 +14561,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Freeze Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Hit 50 Gun",
@@ -14548,7 +14582,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Hit 50:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Void Gun",
@@ -14567,7 +14601,7 @@ new ButtonInfo({
                         } catch(e) { console.error("WL Void Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Revive All WL",
@@ -14587,7 +14621,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("WL Revive All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL TP All WL 2 Me",
@@ -14610,7 +14644,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("WL TP All 2 Me: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
 
@@ -14619,7 +14653,7 @@ new ButtonInfo({
                 buttonText: "Exit Stuff",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             new ButtonInfo({
@@ -14646,7 +14680,7 @@ new ButtonInfo({
             } catch(_) {}
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Machine to Me",
@@ -14662,7 +14696,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Machine to me failed: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Block RPCs",
@@ -14675,7 +14709,7 @@ new ButtonInfo({
                     _rpcBlockMasterEnabled = false;
                     sendNotification("Hostile RPC Block OFF", false, 2);
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Revive Gun",
@@ -14715,7 +14749,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Revive Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Delete Obj Gun",
@@ -14770,7 +14804,7 @@ new ButtonInfo({
                         } catch(e) { sendNotification("Delete failed: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Force Grab",
@@ -14801,7 +14835,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Force Grab: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             new ButtonInfo({
@@ -14827,7 +14861,7 @@ new ButtonInfo({
                         } catch(e) { console.error("Force Grab Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             new ButtonInfo({
@@ -14851,7 +14885,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Delete item: " + e, false); console.error("Delete item:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             new ButtonInfo({
@@ -14879,7 +14913,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Lock item: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             new ButtonInfo({
@@ -14897,7 +14931,7 @@ new ButtonInfo({
                         spawnRpgProjectileAt(handTransform, 30.0);
                     } catch(e) { console.error("Rocket Fists:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Log My Position",
@@ -14912,7 +14946,7 @@ new ButtonInfo({
                     } catch(e) { console.error("[Position]:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Start Arena",
@@ -14921,7 +14955,7 @@ new ButtonInfo({
                     catch(e) { sendNotification("Start Arena: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "End Arena",
@@ -14930,7 +14964,7 @@ new ButtonInfo({
                     catch(e) { sendNotification("End Arena: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Arena Spammer",
@@ -14943,7 +14977,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Kill Me",
@@ -14956,7 +14990,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Kill Me: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Revive Me",
@@ -14969,7 +15003,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Revive Me: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Spoof Photon ID",
@@ -14993,7 +15027,7 @@ new ButtonInfo({
                 } catch (e) { console.error("Photon ID spoof error:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
                 }),
         ],
 
@@ -15002,85 +15036,85 @@ new ButtonInfo({
                 buttonText: "Exit Themes",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Royal Blue",
                 method: () => { themeMode = 0; sendNotification("Theme: Royal Blue", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Rainbow",
                 method: () => { themeMode = 1; sendNotification("Theme: Animated Rainbow", false); reloadMenu(); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Neon Green",
                 method: () => { themeMode = 2; sendNotification("Theme: Neon Green", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Blood Red",
                 method: () => { themeMode = 3; sendNotification("Theme: Blood Red", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Stupid Orange",
                 method: () => { themeMode = 4; sendNotification("Theme: Stupid Orange", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Toxic Lime",
                 method: () => { themeMode = 5; sendNotification("Theme: Toxic Lime", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Sunset Pink",
                 method: () => { themeMode = 6; sendNotification("Theme: Sunset Pink", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Ice Cyan",
                 method: () => { themeMode = 7; sendNotification("Theme: Ice Cyan", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Gold Black",
                 method: () => { themeMode = 8; sendNotification("Theme: Gold Black", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Plasma Purple",
                 method: () => { themeMode = 9; sendNotification("Theme: Plasma Purple", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: Blackout Orange",
                 method: () => { themeMode = 10; sendNotification("Theme: Blackout Orange", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Theme: InvinciBlue",
                 method: () => { themeMode = 11; sendNotification("Theme: InvinciBlue", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }), 
             new ButtonInfo({
                 buttonText: "Theme: Ying Yang",
                 method: () => { themeMode = 12; sendNotification("Theme: Yin Yang", false); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
         
@@ -15089,7 +15123,7 @@ new ButtonInfo({
                 buttonText: "Exit RPC Stuff",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Launch Me Up",
@@ -15102,7 +15136,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Launch: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Stun Me",
@@ -15116,7 +15150,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Stun: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Award Kill",
@@ -15129,7 +15163,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Award Kill: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Set Red Team",
@@ -15142,7 +15176,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Team: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Set Blue Team",
@@ -15155,7 +15189,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Team: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Player Hit 50",
@@ -15170,7 +15204,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Player Hit: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Player Hit 1",
@@ -15185,7 +15219,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Player Hit: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Tag Stinky",
@@ -15198,7 +15232,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Tag Stinky: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Teleport Up",
@@ -15213,7 +15247,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("TP Up: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Color Red",
@@ -15226,7 +15260,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Color Reset",
@@ -15239,7 +15273,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color reset: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC End Arena",
@@ -15252,7 +15286,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("End Arena: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Force Ragdoll",
@@ -15266,7 +15300,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Ragdoll: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff SpeedBoost",
@@ -15303,7 +15337,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff JumpBoost",
@@ -15339,7 +15373,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC No Team",
@@ -15352,7 +15386,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Team: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Kill All",
@@ -15371,7 +15405,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Kill All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Revive All",
@@ -15390,7 +15424,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Revive All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Stun All",
@@ -15413,7 +15447,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Stun All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Launch All",
@@ -15432,7 +15466,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Launch All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC TP All 2 Me",
@@ -15454,7 +15488,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("TP All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Stinky All",
@@ -15473,7 +15507,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Stinky All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Set Wanted",
@@ -15487,7 +15521,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Wanted: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Set Scale Big",
@@ -15502,7 +15536,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Scale: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Set Scale Normal",
@@ -15517,7 +15551,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Scale: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Set Scale Tiny",
@@ -15532,7 +15566,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Scale: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Set Kills +10",
@@ -15546,7 +15580,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Kills: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Set Deaths 0",
@@ -15559,7 +15593,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Set Deaths: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Go Invisible",
@@ -15572,7 +15606,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Invisible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Go Visible",
@@ -15585,7 +15619,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Visible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Color Yellow",
@@ -15598,7 +15632,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Color Green",
@@ -15611,7 +15645,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Color Blue",
@@ -15624,7 +15658,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Color Purple",
@@ -15637,7 +15671,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Color Pink",
@@ -15650,7 +15684,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Color All Red",
@@ -15669,7 +15703,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Color All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Scale All Tiny",
@@ -15688,7 +15722,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Scale All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Scale All Big",
@@ -15707,7 +15741,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Scale All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Scale All Normal",
@@ -15726,7 +15760,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Scale All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Hide All Players",
@@ -15745,7 +15779,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Hide All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Show All Players",
@@ -15764,7 +15798,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Show All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Award Kill All",
@@ -15783,7 +15817,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Award Kill All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff Scale Big",
@@ -15798,7 +15832,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Scale Buff: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff Stinky",
@@ -15813,7 +15847,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Stinky Buff: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff Damage",
@@ -15827,7 +15861,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Damage Buff: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff Pink",
@@ -15841,7 +15875,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Pink Buff: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff All Speed",
@@ -15860,7 +15894,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff All AntiGrav",
@@ -15879,7 +15913,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All AntiGrav: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Force All Invisible",
@@ -15898,7 +15932,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Hide All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Force All Visible",
@@ -15917,7 +15951,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Unhide All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Explode All Items",
@@ -15949,7 +15983,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Explode All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Launch All Down",
@@ -15968,7 +16002,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Launch Down: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff All Pink",
@@ -15987,7 +16021,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All Pink: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff All Damage",
@@ -16006,7 +16040,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All Damage: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff All Scale",
@@ -16025,7 +16059,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All Scale: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Buff All Stinky",
@@ -16044,7 +16078,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Buff All Stinky: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC TP All 2 Void",
@@ -16063,7 +16097,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("TP Void: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Kill Me Loop",
@@ -16078,7 +16112,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Force All Red Team",
@@ -16097,7 +16131,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Force Team: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Force All Blue Team",
@@ -16116,7 +16150,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Force Team: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Color All Rainbow",
@@ -16135,7 +16169,7 @@ new ButtonInfo({
                         }
                     } catch(_) {}
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Explode All Bags",
@@ -16156,7 +16190,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Explode Bags: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Hit All 50",
@@ -16180,7 +16214,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Hit All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Bounce All",
@@ -16202,7 +16236,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Bounce All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC All Wanted",
@@ -16221,7 +16255,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("All Wanted: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Clear Wanted All",
@@ -16240,7 +16274,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Clear Wanted: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Add Kills All",
@@ -16263,7 +16297,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Add Kills: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC VFX Spam",
@@ -16286,7 +16320,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Kill All Loop",
@@ -16306,7 +16340,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC VFX All Spam",
@@ -16333,7 +16367,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Bounce All Loop",
@@ -16355,7 +16389,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Hit All Loop",
@@ -16379,7 +16413,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Stun All Loop",
@@ -16402,7 +16436,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC All Ragdoll Loop",
@@ -16425,7 +16459,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Money All +10M",
@@ -16444,7 +16478,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Money All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Inf Money All +10M",
@@ -16460,7 +16494,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("RPC Inf Money All:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Money Drain All",
@@ -16479,7 +16513,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Money Drain: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Chaos All Loop",
@@ -16528,7 +16562,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Give Me Invincible",
@@ -16541,7 +16575,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Invincible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Remove Invincible",
@@ -16554,7 +16588,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Invincible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Give Me Money",
@@ -16567,7 +16601,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Give Money: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC TP Me To Sky",
@@ -16581,7 +16615,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("TP Sky: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Explosive Launch Me",
@@ -16597,7 +16631,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Explosive Launch: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC All Kill Revive Loop",
@@ -16620,7 +16654,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Force Wanted All Loop",
@@ -16640,7 +16674,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Kill",
@@ -16664,7 +16698,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Kill:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Revive",
@@ -16687,7 +16721,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Revive:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Launch",
@@ -16711,7 +16745,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Launch:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Stun",
@@ -16736,7 +16770,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Stun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Freeze",
@@ -16761,7 +16795,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Freeze:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Color",
@@ -16785,7 +16819,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Color:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Scale Big",
@@ -16809,7 +16843,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Scale:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Scale Tiny",
@@ -16833,7 +16867,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Scale Tiny:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Buff Speed",
@@ -16856,7 +16890,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Buff Speed:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun AntiGrav",
@@ -16879,7 +16913,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun AntiGrav:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Void",
@@ -16903,7 +16937,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Void:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Gun Hit 50",
@@ -16929,7 +16963,7 @@ new ButtonInfo({
                         } catch(e) { console.error("RPC Gun Hit 50:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Fake Death Me Loop",
@@ -16946,7 +16980,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Self Buff All",
@@ -16962,7 +16996,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Self Buff All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Heal Me",
@@ -16976,7 +17010,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Heal Me: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC Heal Me Loop",
@@ -16992,7 +17026,7 @@ new ButtonInfo({
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC All Color Rainbow Loop",
@@ -17011,7 +17045,7 @@ new ButtonInfo({
                         }
                     } catch(_) {}
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC All Invincible",
@@ -17030,7 +17064,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("All Invincible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "RPC All Remove Invincible",
@@ -17049,7 +17083,7 @@ new ButtonInfo({
                     } catch(e) { sendNotification("Remove Invincible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
 
@@ -17058,61 +17092,61 @@ new ButtonInfo({
                 buttonText: "Exit Credits",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to harry",
                 method: () => { sendNotification("Credits to harry for menu!", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to Dabeans",
                 method: () => { sendNotification("Credits to Dabeans", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to Codex",
                 method: () => { sendNotification("Credits to Codex", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to FCS for the Kill All Code.",
                 method: () => { sendNotification("Credits to FCS", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to anderdingus.od for Trigger Fly Code.",
                 method: () => { sendNotification("Credits to anderdingus.od.", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to anderdingus.od for shredder mods.",
                 method: () => { sendNotification("Credits to anderdingus.od.", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to Tyrone for Push All Gun.",
                 method: () => { sendNotification("Credits to Tyrone.", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to Dankie for Goop Stash Mods.",
                 method: () => { sendNotification("Credits to Dankie.", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Credits to skibidi larp tung.LOL for RPG Out Of Head Code.",
                 method: () => { sendNotification("Credits to skibidi larp tung.LOL.", false, 6); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
 
@@ -17121,7 +17155,7 @@ new ButtonInfo({
                 buttonText: "Exit Raid",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 new ButtonInfo({
   buttonText: "Spawn Truss's",
@@ -17172,7 +17206,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
 buttonText: "All RPG Rocket Hands",
@@ -17206,7 +17240,7 @@ buttonText: "All RPG Rocket Hands",
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
         ],
 
@@ -17215,7 +17249,7 @@ buttonText: "All RPG Rocket Hands",
                 buttonText: "Exit Extra WL",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL All Speed Loop",
@@ -17236,7 +17270,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL All AntiGrav Loop",
@@ -17257,7 +17291,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Invincible Loop",
@@ -17278,7 +17312,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Revive Loop",
@@ -17302,7 +17336,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(_) {}
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Rainbow Loop",
@@ -17322,7 +17356,7 @@ buttonText: "All RPG Rocket Hands",
                         }
                     } catch(_) {}
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Bounce Gun Loop",
@@ -17342,7 +17376,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL Bounce Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Kill Loop Gun",
@@ -17359,7 +17393,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL Kill Loop:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL VFX Spam Gun",
@@ -17383,7 +17417,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL VFX Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Invincible Gun",
@@ -17403,7 +17437,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL Invincible Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Money Gun",
@@ -17422,7 +17456,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL Money Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Heal Gun",
@@ -17442,7 +17476,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL Heal Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Wanted Gun",
@@ -17462,7 +17496,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("WL Wanted Gun:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Give All Buff",
@@ -17486,7 +17520,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("WL Give All Buff: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Add Money All",
@@ -17506,7 +17540,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("WL Money All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Set All Teams",
@@ -17527,7 +17561,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("WL Set Teams: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Clear Invincible",
@@ -17547,7 +17581,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("WL Clear Invincible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "WL Spawn Bag Bomb All",
@@ -17595,7 +17629,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("WL Bag Bomb All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
 
@@ -17604,68 +17638,68 @@ buttonText: "All RPG Rocket Hands",
                 buttonText: "Exit UX",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             
             new ButtonInfo({
                 buttonText: "UX: ► Page 1",
                 method: () => { currentCategory = 17; currentPage = 0; reloadMenu(); sendNotification("UX Page 1", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 2",
                 method: () => { currentCategory = 17; currentPage = 1; reloadMenu(); sendNotification("UX Page 2", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 3",
                 method: () => { currentCategory = 17; currentPage = 2; reloadMenu(); sendNotification("UX Page 3", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 4",
                 method: () => { currentCategory = 17; currentPage = 3; reloadMenu(); sendNotification("UX Page 4", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 5",
                 method: () => { currentCategory = 17; currentPage = 4; reloadMenu(); sendNotification("UX Page 5", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 6",
                 method: () => { currentCategory = 17; currentPage = 5; reloadMenu(); sendNotification("UX Page 6", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 7",
                 method: () => { currentCategory = 17; currentPage = 6; reloadMenu(); sendNotification("UX Page 7", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 8",
                 method: () => { currentCategory = 17; currentPage = 7; reloadMenu(); sendNotification("UX Page 8", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 9",
                 method: () => { currentCategory = 17; currentPage = 8; reloadMenu(); sendNotification("UX Page 9", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Page 10",
                 method: () => { currentCategory = 17; currentPage = 9; reloadMenu(); sendNotification("UX Page 10", false, 2); },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: ► Last Page",
@@ -17675,7 +17709,7 @@ buttonText: "All RPG Rocket Hands",
                     sendNotification("UX Last Page (" + (lastPage + 1) + ")", false, 2);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Select Obj Gun",
@@ -17698,7 +17732,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { console.error("[UX] Select:", e); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Inspect Object",
@@ -17726,7 +17760,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Inspect: " + e, false); console.error("[UX] Inspect:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Teleport to Obj",
@@ -17743,7 +17777,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("TP to obj: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Obj to Me",
@@ -17758,7 +17792,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Obj to me: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Freeze Obj",
@@ -17775,7 +17809,7 @@ buttonText: "All RPG Rocket Hands",
                         sendNotification("Freeze " + uxSelectedName + ": " + !cur, false);
                     } catch(e) { sendNotification("Freeze: " + e, false); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Toggle Active",
@@ -17788,7 +17822,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Toggle Active: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Despawn Obj",
@@ -17832,7 +17866,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Despawn: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Scale Obj +25%",
@@ -17850,7 +17884,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale+: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Scale Obj -25%",
@@ -17865,7 +17899,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale-: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Reset Obj Scale",
@@ -17879,7 +17913,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale reset: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Rotate Obj 90Y",
@@ -17896,7 +17930,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Rotate: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Lock Obj Pos",
@@ -17917,7 +17951,7 @@ buttonText: "All RPG Rocket Hands",
                         sendNotification(uxSelectedName + " position locked", false);
                     } catch(e) { sendNotification("Lock pos: " + e, false); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Print Fields",
@@ -17953,7 +17987,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Print Fields: " + e, false); console.error("[UX] Fields:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Print Methods",
@@ -17984,7 +18018,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Print Methods: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Print Children",
@@ -18010,7 +18044,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Print Children: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18033,7 +18067,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Select Parent: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Select Child[0]",
@@ -18051,7 +18085,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Select Child: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Show Selected",
@@ -18065,7 +18099,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Show: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Get Full Path",
@@ -18094,7 +18128,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Path: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18111,7 +18145,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move +X: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move -X (1m)",
@@ -18126,7 +18160,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move -X: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move +Y (1m)",
@@ -18141,7 +18175,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move +Y: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move -Y (1m)",
@@ -18156,7 +18190,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move -Y: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move +Z (1m)",
@@ -18171,7 +18205,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move +Z: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move -Z (1m)",
@@ -18186,7 +18220,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move -Z: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Snap to Ground",
@@ -18221,7 +18255,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Snap: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Save Pos",
@@ -18237,7 +18271,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Save Pos: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Restore Pos",
@@ -18252,7 +18286,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Restore Pos: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Align to Player",
@@ -18276,7 +18310,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Align: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mirror X",
@@ -18291,7 +18325,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Mirror X: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mirror Z",
@@ -18306,7 +18340,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Mirror Z: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18323,7 +18357,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e2) { sendNotification("Rot +X: " + e2, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Rotate +Z 90",
@@ -18338,7 +18372,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e2) { sendNotification("Rot +Z: " + e2, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Reset Rotation",
@@ -18352,7 +18386,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Reset Rot: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Face Player",
@@ -18370,7 +18404,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Face Player: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18391,7 +18425,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Launch: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Zero Velocity",
@@ -18409,7 +18443,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Zero Vel: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Enable Gravity",
@@ -18426,7 +18460,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Gravity ON: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Disable Gravity",
@@ -18442,7 +18476,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Gravity OFF: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18466,7 +18500,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Toggle Renderer: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Color Red",
@@ -18484,7 +18518,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Color Red: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Color Blue",
@@ -18502,7 +18536,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Color Blue: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Color Green",
@@ -18520,7 +18554,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Color Green: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Color White",
@@ -18538,7 +18572,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Color White: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18564,7 +18598,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Attach: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Detach Parent",
@@ -18577,7 +18611,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Detach: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Parent to Obj Gun",
@@ -18602,7 +18636,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("Parent to: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18626,7 +18660,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Toggle Colliders: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Make Trigger",
@@ -18643,7 +18677,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Make Trigger: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Make Solid",
@@ -18660,7 +18694,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Make Solid: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18677,7 +18711,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Layer+Tag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Count All Objects",
@@ -18691,7 +18725,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Count: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Dump All Near",
@@ -18723,7 +18757,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Dump Near: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Full Deep Dump",
@@ -18764,7 +18798,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("DeepDump: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -18793,7 +18827,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Get Mass: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mass = 0.1",
@@ -18808,7 +18842,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Set Mass: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mass = 1",
@@ -18823,7 +18857,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Set Mass: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mass = 100",
@@ -18838,7 +18872,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Set Mass: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Drag = 0",
@@ -18854,7 +18888,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Drag=0: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Drag = 10",
@@ -18870,7 +18904,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Drag=10: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Freeze Position",
@@ -18886,7 +18920,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Freeze Pos: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Freeze Rotation",
@@ -18902,7 +18936,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Freeze Rot: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Freeze All",
@@ -18918,7 +18952,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Freeze All: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Unfreeze All",
@@ -18935,7 +18969,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Unfreeze: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Add Torque",
@@ -18952,7 +18986,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Torque: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Explosion Here",
@@ -18969,7 +19003,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Explosion: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Log Velocity",
@@ -18991,7 +19025,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Log Vel: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19008,7 +19042,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Make Grabbable: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Make Ungrabable",
@@ -19022,7 +19056,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Make Ungrabable: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Grab Anywhere",
@@ -19037,7 +19071,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Grab Anywhere: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Force Grab to Me",
@@ -19066,7 +19100,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Force Grab: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Force Release",
@@ -19083,7 +19117,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Force Release: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Scale Mod +",
@@ -19100,7 +19134,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale Mod+: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Scale Mod -",
@@ -19117,7 +19151,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale Mod-: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Set Hue Random",
@@ -19133,7 +19167,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Set Hue: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Hide Obj (GBO)",
@@ -19147,7 +19181,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Hide GBO: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Unhide Obj (GBO)",
@@ -19161,7 +19195,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Unhide GBO: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Reveal All Hidden",
@@ -19248,7 +19282,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Reveal Hidden: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19266,7 +19300,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Sell Value: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Sell Value MAX",
@@ -19280,7 +19314,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Sell Max: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Sell Value Reset",
@@ -19294,7 +19328,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Sell Reset: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mark Purchased",
@@ -19308,7 +19342,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Purchased: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19325,7 +19359,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Eat: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Check Edible",
@@ -19345,7 +19379,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Check Edible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19389,7 +19423,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Item Data: " + e, false); console.error("[UX] ItemData:", e); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Allow in Bag",
@@ -19404,7 +19438,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Allow in Bag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Deny in Bag",
@@ -19419,7 +19453,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Deny in Bag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Set Loot Flag",
@@ -19437,7 +19471,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Loot Flag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Set Bag Flag",
@@ -19456,7 +19490,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Bag Flag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Set Quiver Flag",
@@ -19475,7 +19509,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Quiver Flag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Flag Back+Hip",
@@ -19494,7 +19528,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Back+Hip Flag: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Flags = ALL",
@@ -19513,7 +19547,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Flags ALL: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Flags = CLEAR",
@@ -19530,7 +19564,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Flags Clear: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19561,7 +19595,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("Buff Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tag Stinky Gun",
@@ -19584,7 +19618,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("Stinky Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Color HSV Gun",
@@ -19608,7 +19642,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("HSV Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19630,7 +19664,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Instantiate: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Spawn At Aim",
@@ -19654,7 +19688,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("Spawn Aim: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Spawn Copy Here",
@@ -19684,7 +19718,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Spawn Copy: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Despawn Selected",
@@ -19709,7 +19743,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Despawn: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Copy to Prefab List",
@@ -19739,7 +19773,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Copy Prefab: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19765,7 +19799,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Make Edible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Trigger Eat",
@@ -19795,7 +19829,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Trigger Eat: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Check Edible",
@@ -19816,7 +19850,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Check Edible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Reset Eaten",
@@ -19832,7 +19866,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Reset Eaten: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -19852,7 +19886,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale x2: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Scale x0.5",
@@ -19870,7 +19904,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale x0.5: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Scale Reset",
@@ -19884,7 +19918,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale Reset: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Scale x10",
@@ -19902,7 +19936,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Scale x10: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move Up 1m",
@@ -19917,7 +19951,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move Up: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Move Down 1m",
@@ -19932,7 +19966,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Move Down: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Rotate Y 90°",
@@ -19962,7 +19996,7 @@ buttonText: "All RPG Rocket Hands",
                     }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Snap to Ground",
@@ -20016,7 +20050,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Snap Ground: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -20034,7 +20068,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Get ItemID: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Log All Components",
@@ -20048,7 +20082,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Log Comps: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Log Full Hierarchy",
@@ -20075,7 +20109,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Hierarchy: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Select Parent",
@@ -20092,7 +20126,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Select Parent: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Select Child[0]",
@@ -20110,7 +20144,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Select Child: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Select by Gun",
@@ -20132,7 +20166,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("Select Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Spawn Mob Here",
@@ -20159,7 +20193,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Spawn Mob: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Kinematic ON",
@@ -20174,7 +20208,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Kinematic ON: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Kinematic OFF",
@@ -20189,7 +20223,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Kinematic OFF: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Zero Velocity",
@@ -20206,7 +20240,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Zero Vel: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Launch Up",
@@ -20224,7 +20258,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Launch Up: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -20249,7 +20283,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("List Scenes: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene 0",
@@ -20261,7 +20295,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load Scene 0: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene 1",
@@ -20273,7 +20307,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load Scene 1: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene 2",
@@ -20285,7 +20319,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load Scene 2: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene 3",
@@ -20297,7 +20331,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load Scene 3: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene 4",
@@ -20309,7 +20343,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load Scene 4: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene 5",
@@ -20321,7 +20355,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load Scene 5: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Reload Current",
@@ -20336,7 +20370,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Reload: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene +1",
@@ -20352,7 +20386,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load +1: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Load Scene -1",
@@ -20368,7 +20402,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Load -1: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Log Active Scene",
@@ -20386,7 +20420,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Log Scene: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -20408,7 +20442,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Instantiate: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Instantiate Gun",
@@ -20429,7 +20463,7 @@ buttonText: "All RPG Rocket Hands",
                         } catch(e) { sendNotification("Instantiate Gun: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Clone x5",
@@ -20456,7 +20490,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Clone x5: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Destroy Obj",
@@ -20484,7 +20518,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Destroy: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -20514,7 +20548,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("List Audio: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mute All SFX",
@@ -20544,7 +20578,7 @@ buttonText: "All RPG Rocket Hands",
                         sendNotification("All SFX unmuted", false);
                     } catch(e) { sendNotification("Unmute SFX: " + e, false); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Stop All SFX",
@@ -20560,7 +20594,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Stop SFX: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Play All SFX",
@@ -20576,7 +20610,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Play SFX: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: SFX Pitch 0.5x",
@@ -20592,7 +20626,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Pitch 0.5x: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: SFX Pitch 2x",
@@ -20608,7 +20642,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Pitch 2x: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: SFX Pitch Reset",
@@ -20624,7 +20658,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Pitch Reset: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Vol All 0.1",
@@ -20639,7 +20673,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Vol 0.1: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Vol All Max",
@@ -20654,7 +20688,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Vol Max: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Swap Clip Random",
@@ -20694,7 +20728,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Swap Clip: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Log Obj Clips",
@@ -20721,7 +20755,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Log Clips: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Play Obj SFX",
@@ -20740,7 +20774,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Play Obj SFX: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Mute Obj SFX",
@@ -20764,7 +20798,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Mute Obj SFX: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 
             
@@ -20798,7 +20832,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Log Textures: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Invisible",
@@ -20815,7 +20849,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Tex Invisible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Visible",
@@ -20832,7 +20866,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Tex Visible: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Set Unlit",
@@ -20855,7 +20889,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Set Unlit: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Swap Black",
@@ -20877,7 +20911,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Tex Swap Black: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Swap White",
@@ -20899,7 +20933,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Tex Swap White: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Swap Yellow",
@@ -20921,7 +20955,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Tex Swap Yellow: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Rainbow Loop",
@@ -20956,7 +20990,7 @@ buttonText: "All RPG Rocket Hands",
                         }
                     } catch(_) {}
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Set Emissive",
@@ -20982,7 +21016,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Set Emissive: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex Clear Tex",
@@ -21008,7 +21042,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Clear Tex: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "UX: Tex From Near",
@@ -21057,7 +21091,7 @@ buttonText: "All RPG Rocket Hands",
                     } catch(e) { sendNotification("Tex From Near: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         ],
         [
@@ -21065,14 +21099,14 @@ buttonText: "All RPG Rocket Hands",
                 buttonText: "Exit Arena",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
     buttonText: "Inf Health",
     enableMethod: () => { infHealthEnabled = true; sendNotification("Inf Health ON", false); },
     disableMethod: () => { infHealthEnabled = false; sendNotification("Inf Health OFF", false); },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Arena ESP",
@@ -21080,7 +21114,7 @@ new ButtonInfo({
     disableMethod: () => { arenaEspEnabled = false; destroyOverlayEntries(playerEspEntries); sendNotification("Arena ESP OFF", false); },
     isTogglable: true,
     method: () => { updatePlayerEspOverlays(); },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
             new ButtonInfo({
                 buttonText: "Start Arena",
@@ -21089,7 +21123,7 @@ new ButtonInfo({
                     catch(e) { sendNotification("Start Arena: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "End Arena",
@@ -21098,21 +21132,21 @@ new ButtonInfo({
                     catch(e) { sendNotification("End Arena: " + e, false); }
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
     buttonText: "Infinite Ammo",
     enableMethod: () => { InfAmmo = true; },
     disableMethod: () => { InfAmmo = false; },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "No Recoil",
     enableMethod: () => { noRecoil = true; },
     disableMethod: () => { noRecoil = false; },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
         buttonText: "Rapid Fire",
@@ -21140,7 +21174,7 @@ new ButtonInfo({
             const fireHeldRapid = (held: any, pressed: boolean) => {
               if (!held || !pressed) return;
               if (time <= rapidFirePulseDelay) return;
-              rapidFirePulseDelay = time + 0.018;
+              rapidFirePulseDelay = time + 0.05;
               try {
                 const heldClassName = String(held.class?.type?.name ?? "").toLowerCase();
                 try { applyGunBuffsToGrabbable(held, false); } catch(_) {}
@@ -21195,7 +21229,7 @@ new ButtonInfo({
           }
         },
         isTogglable: true,
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
             new ButtonInfo({
                 buttonText: "Arena Spammer",
@@ -21208,7 +21242,7 @@ new ButtonInfo({
                     }
                 },
                 isTogglable: true,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 ],
 [
@@ -21216,7 +21250,7 @@ new ButtonInfo({
                 buttonText: "Exit Name Changer",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 new ButtonInfo({
     buttonText: "Steal Name Gun",
@@ -21249,7 +21283,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Coda",
@@ -21260,7 +21294,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Moony2HP",
@@ -21271,7 +21305,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Mommy2HP",
@@ -21282,7 +21316,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "M4.",
@@ -21293,7 +21327,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "<anon>",
@@ -21304,7 +21338,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "JustToasty",
@@ -21315,7 +21349,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "<gaynon>",
@@ -21326,7 +21360,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Null",
@@ -21337,7 +21371,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "fuck RXM",
@@ -21348,7 +21382,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "NaN",
@@ -21359,7 +21393,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "--------",
@@ -21370,7 +21404,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Ander Dingus",
@@ -21381,7 +21415,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: ".exe",
@@ -21392,18 +21426,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
-}),
-new ButtonInfo({
-    buttonText: "discord.gg/syte",
-    method: () => {
-        try {
-            if (!setLocalDisplayName("discord.gg/syte")) return;
-            sendNotification("Name set to: discord.gg/syte", false);
-        } catch (e) { console.error("name change error:", e); }
-    },
-    isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "join 444 Mods!!",
@@ -21414,7 +21437,7 @@ new ButtonInfo({
         } catch (e) { console.error("name change error:", e); }
     },
     isTogglable: false,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 ],
 [
@@ -21422,7 +21445,7 @@ new ButtonInfo({
                 buttonText: "Exit Soundboard",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
 ],
 [
@@ -21430,7 +21453,7 @@ new ButtonInfo({
                 buttonText: "Exit Regular Items",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                     new ButtonInfo({
         buttonText: "Spawn Items Gun",
@@ -21459,7 +21482,7 @@ new ButtonInfo({
             }
           }
         },
-        toolTip: "discord.gg/H7RgJM4Cnj"
+        toolTip: ""
       }),
         new ButtonInfo({
   buttonText: "Spawn Pumpkins",
@@ -21507,7 +21530,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
             new ButtonInfo({
   buttonText: "Spawn Suitcases",
@@ -21549,7 +21572,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn Money",
@@ -21592,7 +21615,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All New Golden Items",
@@ -21642,7 +21665,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All Steampunk Items",
@@ -21704,7 +21727,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All Tier 3 Modules",
@@ -21757,7 +21780,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Fling Player (Ogre Hands Launcher)",
@@ -21784,7 +21807,7 @@ new ButtonInfo({
 
         } catch(e) { console.error("Item Launcher:", e); }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All Crates",
@@ -21838,7 +21861,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
         new ButtonInfo({
   buttonText: "Spawn Rare Cards",
@@ -21877,7 +21900,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All OG Bags",
@@ -21928,7 +21951,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All Tapes",
@@ -22029,7 +22052,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All Modules",
@@ -22098,7 +22121,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All TADC Quest Items",
@@ -22151,7 +22174,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All OG Items",
@@ -22213,7 +22236,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Tsar Bomba",
@@ -22269,7 +22292,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 ],
 [
@@ -22277,7 +22300,7 @@ new ButtonInfo({
                 buttonText: "Exit Colored Items",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
     buttonText: "Rainbow Suitcase Gun",
@@ -22331,7 +22354,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Rainbow Cutie Gun",
@@ -22385,7 +22408,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Rainbow Arena Guns Gun",
@@ -22439,7 +22462,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "velx's Giveaway Gun",
@@ -22508,7 +22531,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Magfar's Giveaway Gun",
@@ -22580,7 +22603,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Galaxy Giveaway Gun",
@@ -22669,7 +22692,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Galaxy New Golden Items",
@@ -22716,7 +22739,7 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Rainbow Item Launcher",
@@ -22766,7 +22789,7 @@ new ButtonInfo({
             console.error("[ItemMinigun]", e);
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Galaxy Item Launcher",
@@ -22816,7 +22839,7 @@ new ButtonInfo({
             console.error("[ItemMinigun]", e);
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Random Galaxy Item Launcher",
@@ -22869,7 +22892,7 @@ new ButtonInfo({
             console.error("[GalaxyItemLauncher]", e);
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 ],
 [
@@ -22877,7 +22900,7 @@ new ButtonInfo({
                 buttonText: "Exit Mob Spawn",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Spawn Mob Gun",
@@ -22906,7 +22929,7 @@ new ButtonInfo({
                         sendNotification("Spawn Mob error: " + e, false);
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
         new ButtonInfo({
     buttonText: "Spawn ALL Mobs Gun",
@@ -23014,14 +23037,14 @@ new ButtonInfo({
             }
         }
     },
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
         new ButtonInfo({
             buttonText: "Spawn All Previous Spawned Mobs",
             enableMethod: () => { mobForceStayEnabled = true; sendNotification("Force Spawned Mobs Stay ON", false); },
             disableMethod: () => { mobForceStayEnabled = false; sendNotification("Force Spawned Mobs Stay OFF", false); },
             isTogglable: true,
-            toolTip: "discord.gg/H7RgJM4Cnj"
+            toolTip: ""
         }),
         new ButtonInfo({
                 buttonText: "Mimic Spammer",
@@ -23063,7 +23086,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "its raining henssss",
@@ -23105,7 +23128,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Swarm Spammer",
@@ -23147,7 +23170,7 @@ new ButtonInfo({
                         }
                     } catch(e) { console.error("Item Launcher:", e); }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             ],
             [
@@ -23155,7 +23178,7 @@ new ButtonInfo({
                 buttonText: "Exit Prefab Spawn",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
                         new ButtonInfo({
                 buttonText: "Prefab Spawn Gun",
@@ -23179,7 +23202,7 @@ new ButtonInfo({
                         } catch(e) { sendNotification("Prefab spawn failed: " + e, false); }
                     }
                 },
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
   buttonText: "Spawn All Ships",
@@ -23229,7 +23252,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 new ButtonInfo({
   buttonText: "Spawn All UFOs",
@@ -23274,7 +23297,7 @@ new ButtonInfo({
       }
     }
   },
-  toolTip: "discord.gg/H7RgJM4Cnj"
+  toolTip: ""
 }),
 ],
 [
@@ -23282,7 +23305,7 @@ new ButtonInfo({
                 buttonText: "Exit VFX Spawn",
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
                 buttonText: "Delete all vfx's",
@@ -23291,7 +23314,7 @@ new ButtonInfo({
                     sendNotification("Deleted VFX: " + deleted, false);
                 },
                 isTogglable: false,
-                toolTip: "discord.gg/H7RgJM4Cnj"
+                toolTip: ""
             }),
             new ButtonInfo({
     buttonText: "VFX Gun",
@@ -23330,7 +23353,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Rainbow Line Tornado Thing RAM VFX Gun",
@@ -23368,7 +23391,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Give All Coins",
@@ -23404,7 +23427,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Give All RPs",
@@ -23440,7 +23463,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 new ButtonInfo({
     buttonText: "Give All XP",
@@ -23476,7 +23499,7 @@ new ButtonInfo({
         }
     },
     isTogglable: true,
-    toolTip: "discord.gg/H7RgJM4Cnj"
+    toolTip: ""
 }),
 ],
 ];
@@ -23936,16 +23959,35 @@ new ButtonInfo({
                         let respawned = null;
                         try {
                             if (!mobSpawnAsyncBroken) {
-                                respawned = PrefabGen.method("SpawnMobAsyncInternal", 6).overload(
-                                    "AnimalCompany.MobID",
-                                    "UnityEngine.Vector3",
-                                    "UnityEngine.Quaternion",
-                                    "OnBeforeSpawned",
-                                    "Fusion.NetworkObjectSpawnDelegate",
-                                    "System.String"
-                                ).invoke(
-                                    entry.mobEntry.id, entry.pos, entry.rot, getBeforeMobSpawnDelegate(), NULL, Il2Cpp.string("menu")
-                                );
+                                try {
+                                    let mobPrefabR: any = NULL;
+                                    try {
+                                        const p = PrefabGen.method("GetMobPrefab", 1).invoke(entry.mobEntry.id);
+                                        if (p && !p.isNull?.()) mobPrefabR = p;
+                                    } catch(_) {}
+                                    respawned = PrefabGen.method("SpawnMobAsyncInternal", 7).overload(
+                                        "AnimalCompany.MobID",
+                                        "UnityEngine.Vector3",
+                                        "UnityEngine.Quaternion",
+                                        acOnBeforeSpawnedName(),
+                                        "Fusion.NetworkObjectSpawnDelegate",
+                                        "System.String",
+                                        "Fusion.NetworkObject"
+                                    ).invoke(
+                                        entry.mobEntry.id, entry.pos, entry.rot, getBeforeMobSpawnDelegate(), NULL, Il2Cpp.string("menu"), mobPrefabR
+                                    );
+                                } catch(_) {
+                                    respawned = PrefabGen.method("SpawnMobAsyncInternal", 6).overload(
+                                        "AnimalCompany.MobID",
+                                        "UnityEngine.Vector3",
+                                        "UnityEngine.Quaternion",
+                                        acOnBeforeSpawnedName(),
+                                        "Fusion.NetworkObjectSpawnDelegate",
+                                        "System.String"
+                                    ).invoke(
+                                        entry.mobEntry.id, entry.pos, entry.rot, getBeforeMobSpawnDelegate(), NULL, Il2Cpp.string("menu")
+                                    );
+                                }
                             }
                         } catch(_) {
                             mobSpawnAsyncBroken = true;
@@ -24367,6 +24409,32 @@ try {
         return invokeInstance(gunShootHook, this);
     };
 } catch(e) { console.error("[Gun.Shoot hook failed]:", e); }
+
+try {
+    const GunClassInternal = AssemblyCSharp.class("AnimalCompany.Gun");
+    const gunShootInternalHook = GunClassInternal.method("ShootInternal");
+    gunShootInternalHook.implementation = function() {
+        if (noRecoil) {
+            try {
+                const cfg = this.method("get_config").invoke();
+                if (cfg && !cfg.isNull()) {
+                    const origRecoil = cfg.field("recoilForceMag").value as number;
+                    const origHandRecoil = cfg.field("handRecoilForceMag").value as number;
+                    const origSpread = cfg.field("shotSpread").value as number;
+                    cfg.field("recoilForceMag").value = 0.0;
+                    cfg.field("handRecoilForceMag").value = 0.0;
+                    cfg.field("shotSpread").value = 0.0;
+                    const result = invokeInstance(gunShootInternalHook, this);
+                    cfg.field("recoilForceMag").value = origRecoil;
+                    cfg.field("handRecoilForceMag").value = origHandRecoil;
+                    cfg.field("shotSpread").value = origSpread;
+                    return result;
+                }
+            } catch(_) {}
+        }
+        return invokeInstance(gunShootInternalHook, this);
+    };
+} catch(e) { console.error("[Gun.ShootInternal hook failed]:", e); }
 
 try {
     const gbiHandleHit = GBIClass.method("HandleHit");
@@ -24801,7 +24869,6 @@ console.log([
     "     ╚═╝      ╚═╝      ╚═╝",
     " ",
     "   ---- 444 ----",
-    "   Credits to Anti Social",
     `   version: ${version}`,
     "==============================================================="
 ].join("\n"));
