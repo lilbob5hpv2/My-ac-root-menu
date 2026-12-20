@@ -327,7 +327,6 @@ function spawnMob(mobName, position, rotation = identityQuaternion) {
     enableMobValidatorBypass();
 
     const animalCompany = Il2Cpp.domain.assembly("AnimalCompany").image;
-    const prefabGenerator = animalCompany.class("AnimalCompany.PrefabGenerator");
     const mobIdClass = animalCompany.class("AnimalCompany.MobID");
 
     const cleanName = String(mobName).replace(/^mobprefab\//, "");
@@ -354,17 +353,33 @@ function spawnMob(mobName, position, rotation = identityQuaternion) {
 
     if (mobId === null) return false;
 
-
     _mobSpawnOrigXYZ = null;
+    return acSpawnMobCore(mobId, cleanName, position, rotation).ok;
+}
 
-    // newest dump: SpawnMobAsyncInternal(MobID, Vector3, Quaternion, OnBeforeSpawned, NetworkObjectSpawnDelegate, string, NetworkObject mobPrefab) — 7 args
+// Mobs used to be spawned only through PrefabGenerator.SpawnMobAsync*, which routes the
+// spawn through the session's master client — on a normal client the mob either never
+// appeared or was culled as an invalid spawn. Spawning the mob's own prefab ourselves
+// (local state authority + the MobSpawnValidator whitelist) makes it ours and keeps it up.
+function acSpawnMobCore(mobId: any, mobName: string, pos: any, rot: any): { ok: boolean; object: any } {
+    enableMobValidatorBypass();
+
+    // 1) the mob prefab, spawned with our own authority
     try {
-        let mobPrefab: any = NULL;
-        try {
-            const p = prefabGenerator.method("GetMobPrefab", 1).invoke(mobId);
-            if (p && !p.isNull?.()) mobPrefab = p;
-        } catch(_) {}
-        prefabGenerator.method("SpawnMobAsyncInternal", 7).overload(
+        const prefab = PrefabGen.method("GetMobPrefab", 1).invoke(mobId);
+        if (prefab && !prefab.isNull?.()) {
+            const spawned = acSpawnNetworkObjectPrefab(prefab, pos, rot);
+            if (acSpawnedIsLive(spawned)) {
+                try { stabilizeMobInstance(spawned, pos); } catch(_) {}
+                return { ok: true, object: spawned };
+            }
+        }
+    } catch(e) { console.log("[spawnMob] prefab path: " + e); }
+
+    // 2) the game's own mob spawner (its delegate whitelists the mob with the validator)
+    const beforeDelegate = (() => { try { return getBeforeMobSpawnDelegate(); } catch(_) { return NULL; } })();
+    try {
+        const op = PrefabGen.method("SpawnMobAsyncInternal", 7).overload(
             "AnimalCompany.MobID",
             "UnityEngine.Vector3",
             "UnityEngine.Quaternion",
@@ -372,37 +387,33 @@ function spawnMob(mobName, position, rotation = identityQuaternion) {
             "Fusion.NetworkObjectSpawnDelegate",
             "System.String",
             "Fusion.NetworkObject"
-        ).invoke(
-            mobId,
-            position,
-            rotation,
-            getBeforeMobSpawnDelegate(),
-            NULL,
-            Il2Cpp.string("mod"),
-            mobPrefab
-        );
-        return true;
+        ).invoke(mobId, pos, rot, beforeDelegate, NULL, Il2Cpp.string("menu"), NULL);
+        if (op) return { ok: true, object: null };
     } catch(_) {}
-
     try {
-        prefabGenerator.method("SpawnMobAsyncInternal", 6).overload(
+        const op = PrefabGen.method("SpawnMobAsyncInternal", 6).overload(
             "AnimalCompany.MobID",
             "UnityEngine.Vector3",
             "UnityEngine.Quaternion",
             acOnBeforeSpawnedName(),
             "Fusion.NetworkObjectSpawnDelegate",
             "System.String"
-        ).invoke(
-            mobId,
-            position,
-            rotation,
-            getBeforeMobSpawnDelegate(),
-            NULL,
-            Il2Cpp.string("mod")
-        );
-        return true;
+        ).invoke(mobId, pos, rot, beforeDelegate, NULL, Il2Cpp.string("menu"));
+        if (op) return { ok: true, object: null };
+    } catch(e) {
+        if (String(e).toLowerCase().indexOf("access violation") >= 0) mobSpawnAsyncBroken = true;
+    }
+
+    // 3) a prefab whose name looks like the mob
+    try {
+        const names = [mobName, "Mob" + mobName, mobName + "Controller", mobName + "Mob"];
+        for (const name of names) {
+            if (!name) continue;
+            const spawned = spawnNetworkPrefab(name, pos, rot);
+            if (acSpawnedIsLive(spawned)) return { ok: true, object: spawned };
+        }
     } catch(_) {}
-    return false;
+    return { ok: false, object: null };
 }
 
 function getMobIdValue(mobName: string): any {
@@ -3172,58 +3183,28 @@ function spawnMobAtPos(mobEntry: { name: string; id: number }, pos: any, rot: an
         try {
             if (spawned && !spawned.isNull?.()) {
                 stabilizeMobInstance(spawned, pos);
-                spawnedPersistentMobs.push(spawned);
+                if (!spawnedPersistentMobs.includes(spawned)) spawnedPersistentMobs.push(spawned);
                 trackPersistentMob(mobEntry, pos, rot, spawned);
             }
         } catch(_) {}
         return spawned;
     };
 
-    // Try delegate-based SpawnMobAsync first (new method)
+    // Primary: the mob's own prefab, spawned with our authority (works without master client)
     try {
         enableMobValidatorBypass();
-        const animalCompany = Il2Cpp.domain.assembly("AnimalCompany").image;
-        const prefabGenerator = animalCompany.class("AnimalCompany.PrefabGenerator");
-        const mobIdClass = animalCompany.class("AnimalCompany.MobID");
+        const mobIdClass = Il2Cpp.domain.assembly("AnimalCompany").image.class("AnimalCompany.MobID");
         const cleanName = String(mobEntry.name).replace(/^mobprefab/i, "");
         const candidates = [cleanName, cleanName.replace(/Controller$/, ""), cleanName + "Controller"];
         let mobId: any = null;
         for (const candidate of candidates) {
             try { mobId = mobIdClass.field(candidate).value; break; } catch(_) {}
         }
-        if (mobId !== null) {
-            try {
-                const result = prefabGenerator.method("SpawnMobAsync", 6).overload(
-                    "AnimalCompany.MobID",
-                    "UnityEngine.Vector3",
-                    "UnityEngine.Quaternion",
-                    acOnBeforeSpawnedName(),
-                    "Fusion.NetworkObjectSpawnDelegate",
-                    "System.String"
-                ).invoke(mobId, pos, rot, getBeforeMobSpawnDelegate(), NULL, Il2Cpp.string("mod"));
-                if (result && !result.isNull?.()) return trackSpawnedMob(result);
-            } catch(e) { console.log("[spawnMob] delegate path fail: " + e); }
-        }
-    } catch(e) { console.log("[spawnMob] setup fail: " + e); }
-
-    // Fallback: old ID-based SpawnMobAsync
-    if (!mobSpawnAsyncBroken) {
-        try {
-            const result = PrefabGen.method("SpawnMobAsync", 6).overload(
-                "AnimalCompany.MobID",
-                "UnityEngine.Vector3",
-                "UnityEngine.Quaternion",
-                acOnBeforeSpawnedName(),
-                "Fusion.NetworkObjectSpawnDelegate",
-                "System.String"
-            ).invoke(
-                mobEntry.id, pos, rot, getBeforeMobSpawnDelegate(), NULL, Il2Cpp.string("menu")
-            );
-            if (result && !result.isNull?.()) return trackSpawnedMob(result);
-        } catch(e) {
-            if (String(e).toLowerCase().indexOf("access violation") >= 0) mobSpawnAsyncBroken = true;
-        }
-    }
+        if (mobId === null) mobId = mobEntry.id;
+        const result = acSpawnMobCore(mobId, cleanName, pos, rot);
+        if (result.object) return trackSpawnedMob(result.object);
+        if (result.ok) return null;   // the game's own spawner took it; no object to track yet
+    } catch(e) { console.log("[spawnMobAtPos] prefab path: " + e); }
 
     // Fallback: prefab name variants
     try {
@@ -3234,7 +3215,7 @@ function spawnMobAtPos(mobEntry: { name: string; id: number }, pos: any, rot: an
         for (const prefabName of fallbackNames) {
             if (!prefabName) continue;
             const spawned = spawnNetworkPrefab(prefabName, pos, rot);
-            if (spawned && !spawned.isNull?.()) return trackSpawnedMob(spawned);
+            if (acSpawnedIsLive(spawned)) return trackSpawnedMob(spawned);
         }
     } catch(_) {}
 
@@ -4169,11 +4150,25 @@ function acClaimStateAuthority(obj: any): boolean {
     } catch(_) { return false; }
 }
 
-function acQueueAuthorityClaim(obj: any): void {
+function acSpawnedIsLive(obj: any): boolean {
+    try {
+        if (!obj || obj.isNull?.()) return false;
+        let valid = true;
+        try { valid = !!obj.method("get_IsValid").invoke(); } catch(_) {}
+        if (!valid) return false;
+        let inSim = true;
+        try { inSim = !!obj.method("get_IsInSimulation").invoke(); } catch(_) {}
+        return inSim;
+    } catch(_) { return false; }
+}
+
+// pos/rot are re-applied once authority actually reaches us: a proxy cannot move itself,
+// so a spawn that lands as someone else's object would otherwise sit at the origin
+function acQueueAuthorityClaim(obj: any, pos: any = null, rot: any = null): void {
     try {
         if (!obj || obj.isNull?.()) return;
         if (acAuthorityClaims.length > 48) acAuthorityClaims.splice(0, acAuthorityClaims.length - 48);
-        acAuthorityClaims.push({ object: obj, tries: 0, nextTry: 0 });
+        acAuthorityClaims.push({ object: obj, tries: 0, nextTry: 0, pos: pos, rot: rot, settled: false });
     } catch(_) {}
 }
 
@@ -4184,7 +4179,19 @@ function updateAuthorityClaims(): void {
             if (!entry.object || entry.object.isNull?.()) { acAuthorityClaims.splice(i, 1); continue; }
             let has = true;
             try { has = !!entry.object.method("get_HasStateAuthority").invoke(); } catch(_) {}
-            if (has || entry.tries >= 16) { acAuthorityClaims.splice(i, 1); continue; }
+            if (has) {
+                if (!entry.settled) {
+                    entry.settled = true;
+                    try {
+                        const tf = getTransform(entry.object);
+                        if (entry.pos) tf.method("set_position").invoke(entry.pos);
+                        if (entry.rot) tf.method("set_rotation").invoke(entry.rot);
+                    } catch(_) {}
+                }
+                acAuthorityClaims.splice(i, 1);
+                continue;
+            }
+            if (entry.tries >= 16) { acAuthorityClaims.splice(i, 1); continue; }
             if (time < entry.nextTry) continue;
             entry.tries++;
             entry.nextTry = time + 0.25;
@@ -4201,14 +4208,15 @@ function acSpawnNetworkObjectPrefab(prefab: any, pos: any, rot: any): any {
     try { onBefore = getBeforeMobSpawnDelegate(); } catch(_) { onBefore = null; }
 
     // 1) Fusion's own Spawn with flags we choose — this is the path that works on a
-    //    normal client for master-client-flagged prefabs.
+    //    normal client for master-client-flagged prefabs, and the object is ours from
+    //    the first tick instead of waiting for the master client to simulate it.
     try {
         const runner = acGetNetworkRunner();
         if (runner) {
             const spawnMethod = acFindRunnerSpawnMethod(runner, "NetworkObject");
             if (spawnMethod) {
                 const spawned = acInvokeRunnerSpawn(runner, spawnMethod, prefab, pos, rot, spawnFlags, onBefore);
-                if (spawned && !spawned.isNull?.()) { acQueueAuthorityClaim(spawned); return spawned; }
+                if (acSpawnedIsLive(spawned)) { acQueueAuthorityClaim(spawned, pos, rot); return spawned; }
             }
         }
     } catch(e) { console.error("[Prefab] Spawn(NetworkObject): " + e); }
@@ -4217,8 +4225,21 @@ function acSpawnNetworkObjectPrefab(prefab: any, pos: any, rot: any): any {
     //    (it hardcodes default spawn flags, so it can leave master-client prefabs dead)
     try {
         const spawned = PrefabGen.method("SpawnNetworkObject", 3).invoke(prefab, pos, rot);
-        if (spawned && !spawned.isNull?.()) { acQueueAuthorityClaim(spawned); return spawned; }
+        if (acSpawnedIsLive(spawned)) { acQueueAuthorityClaim(spawned, pos, rot); return spawned; }
     } catch(e) { console.error("[Prefab] SpawnNetworkObject: " + e); }
+
+    // 3) by name through the prefab table, as a last resort
+    try {
+        const name = String(prefab.method("get_name").invoke()?.content ?? "");
+        if (name) {
+            const runner = acGetNetworkRunner();
+            const spawnMethod = runner ? acFindRunnerSpawnMethod(runner, "String") : null;
+            if (spawnMethod) {
+                const spawned = acInvokeRunnerSpawn(runner, spawnMethod, Il2Cpp.string(name), pos, rot, AC_SPAWN_FLAG_LOCAL_STATE_AUTH, onBefore);
+                if (acSpawnedIsLive(spawned)) { acQueueAuthorityClaim(spawned, pos, rot); return spawned; }
+            }
+        }
+    } catch(_) {}
     return null;
 }
 
@@ -4227,7 +4248,7 @@ function spawnNetworkPrefab(prefabName: string, pos: any, rot: any) {
         const prefab = acFindNetworkPrefabByName(prefabName);
         if (prefab) {
             const spawned = acSpawnNetworkObjectPrefab(prefab, pos, rot);
-            if (spawned && !spawned.isNull?.()) { spawnedNetworkPrefabs.push(spawned); return spawned; }
+            if (acSpawnedIsLive(spawned)) { spawnedNetworkPrefabs.push(spawned); return spawned; }
         }
         // last resort: let Fusion resolve the name/path itself
         try {
@@ -4235,7 +4256,7 @@ function spawnNetworkPrefab(prefabName: string, pos: any, rot: any) {
             const spawnMethod = runner ? acFindRunnerSpawnMethod(runner, "String") : null;
             if (spawnMethod) {
                 const spawned = acInvokeRunnerSpawn(runner, spawnMethod, Il2Cpp.string(String(prefabName)), pos, rot, AC_SPAWN_FLAG_LOCAL_STATE_AUTH);
-                if (spawned && !spawned.isNull?.()) { acQueueAuthorityClaim(spawned); spawnedNetworkPrefabs.push(spawned); return spawned; }
+                if (acSpawnedIsLive(spawned)) { acQueueAuthorityClaim(spawned, pos, rot); spawnedNetworkPrefabs.push(spawned); return spawned; }
             }
         } catch(e) { console.error("[Prefab] Spawn(string): " + e); }
         console.warn("[Prefab] Not found / spawn failed: " + prefabName);
@@ -5169,22 +5190,25 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         updateButtonColor(button, buttonData);
         return button;
     }
-    // Search panel: search bar on top, keyboard toggle / DEL / CLR / Exit Search under it, then
-    // either the QWERTY key grid (keyboard on) or the results list (keyboard off, 6 per page).
-    function renderSearchPanel(textRootObject: any): boolean {
-        if (searchCatIndex < 0) return false;
-        if (currentCategory !== searchCatIndex && currentCategory !== searchResultsCatIndex) return false;
+    // ── Compact search: one strip on the main menu, results inline under it ─────────
+    // Row 0 of the menu is the search bar + DEL + Keys; the body below it is either the
+    // keyboard (Keys on), the matches (query typed) or the normal mod buttons.
+    function searchRowZ(row: number): number {
+        return 0.14 - (row * 0.042);
+    }
+    function renderSearchStrip(textRootObject: any) {
+        renderMenuButtonObj(textRootObject, searchDisplayBtn, [0.105, -0.18, searchRowZ(0)], [0.09, 0.5, 0.08], [0.82, 0.08], 0.05);
+        renderMenuButtonObj(textRootObject, searchDelBtn, [0.105, 0.2, searchRowZ(0)], [0.09, 0.13, 0.08], [0.82, 0.062], 0.05);
+        renderMenuButtonObj(textRootObject, searchKeysBtn, [0.105, 0.36, searchRowZ(0)], [0.09, 0.14, 0.08], [0.82, 0.058], 0.05);
+    }
+    // Draws whatever belongs under the strip and says whether it did; false means the
+    // normal button page should be drawn instead.
+    function renderSearchInline(textRootObject: any): boolean {
+        if (!searchDisplayBtn) return false;
+        if (currentCategory !== 0) return false;
         try {
-            renderMenuButtonObj(textRootObject, searchDisplayBtn, [0.105, 0, 0.14], [0.09, 0.9, 0.08], [0.82, 0.095]);
-            renderMenuButtonObj(textRootObject, searchToggleBtn, [0.105, -0.3, 0.098], [0.09, 0.3, 0.08], [0.82, 0.07]);
-            renderMenuButtonObj(textRootObject, searchDelBtn, [0.105, -0.075, 0.098], [0.09, 0.14, 0.08], [0.82, 0.07]);
-            renderMenuButtonObj(textRootObject, searchClrBtn, [0.105, 0.075, 0.098], [0.09, 0.14, 0.08], [0.82, 0.07]);
-            renderMenuButtonObj(textRootObject, searchExitBtn, [0.105, 0.3, 0.098], [0.09, 0.3, 0.08], [0.82, 0.07]);
-
-            if (currentCategory === searchCatIndex) {
+            if (searchKeyboardOpen) {
                 const colStep = 0.08;
-                const rowStep = 0.042;
-                const rowStartZ = 0.056;
                 const keyScale = [0.09, 0.072, 0.08];
                 const keyText = [0.8, 0.07];
                 const rows: { keys: string; offset: number }[] = [
@@ -5198,30 +5222,36 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                         const btn = searchKeyBtns.get(row.keys[c]);
                         if (!btn) continue;
                         const y = -0.36 + ((row.offset + c) * colStep);
-                        renderMenuButtonObj(textRootObject, btn, [0.105, y, rowStartZ - (r * rowStep)], keyScale, keyText, 0.04);
+                        renderMenuButtonObj(textRootObject, btn, [0.105, y, searchRowZ(1 + r)], keyScale, keyText, 0.04);
                     }
                 });
-                const specialRowZ = rowStartZ - (4 * rowStep);
+                const specialZ = searchRowZ(5);
                 const underscore = searchKeyBtns.get("_");
                 const dash = searchKeyBtns.get("-");
                 const space = searchKeyBtns.get("Space");
-                if (underscore) renderMenuButtonObj(textRootObject, underscore, [0.105, -0.32, specialRowZ], keyScale, keyText, 0.04);
-                if (dash) renderMenuButtonObj(textRootObject, dash, [0.105, -0.24, specialRowZ], keyScale, keyText, 0.04);
-                if (space) renderMenuButtonObj(textRootObject, space, [0.105, 0.08, specialRowZ], [0.09, 0.5, 0.08], keyText, 0.04);
-            } else {
-                const results = buttons[searchResultsCatIndex] ?? [];
-                const pageBtns = results.slice(currentPage * 6).slice(0, 6);
-                let idx = 0;
-                pageBtns.forEach((buttonData) => {
-                    renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, 0.056 - (idx * 0.042)], [0.09, 0.9, 0.08], [0.82, 0.095]);
-                    idx++;
-                });
+                if (underscore) renderMenuButtonObj(textRootObject, underscore, [0.105, -0.385, specialZ], keyScale, keyText, 0.04);
+                if (dash) renderMenuButtonObj(textRootObject, dash, [0.105, -0.285, specialZ], keyScale, keyText, 0.04);
+                if (space) renderMenuButtonObj(textRootObject, space, [0.105, -0.02, specialZ], [0.09, 0.44, 0.08], keyText, 0.04);
+                if (searchClearBtn) renderMenuButtonObj(textRootObject, searchClearBtn, [0.105, 0.315, searchRowZ(6)], [0.09, 0.23, 0.08], [0.82, 0.062], 0.05);
+                return true;
             }
-            return true;
+            if (searchQuery.trim() !== "") {
+                const results = searchResultsCache.list;
+                const start = currentPage * 6;
+                const pageBtns = results.slice(start, start + 6);
+                pageBtns.forEach((buttonData, i) => {
+                    renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, searchRowZ(1 + i)], [0.09, 0.9, 0.08], [0.82, 0.095]);
+                });
+                if (pageBtns.length === 0) {
+                    renderMenuText(textRootObject, menuBackground, "No matches for \"" + searchQuery.trim() + "\"", textColor, [0.501, 0, searchRowZ(2)], [0.6, 0.09]);
+                }
+                renderMenuButtonObj(textRootObject, searchClearBtn, [0.105, 0, searchRowZ(7)], [0.09, 0.9, 0.08], [0.82, 0.095]);
+                return true;
+            }
         } catch(e) {
-            console.error("[Search] panel render: " + e);
-            return false;
+            console.error("[Search] inline render: " + e);
         }
+        return false;
     }
     function renderMenu() {
         applyMenuStructurePatches();
@@ -5277,13 +5307,16 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             renderMenuText(textRootObject, pageButton, ">", textColor, [0.501, 0, 0], [0.35, 0.11]);
         }
 
-        if (!renderSearchPanel(textRootObject)) {
+        if (currentCategory === 0) {
+            try { renderSearchStrip(textRootObject); } catch(e) { console.error("[Search] strip: " + e); }
+        }
+        if (!renderSearchInline(textRootObject)) {
             let i = 0;
-            const targetMods = buttons[currentCategory].slice(currentPage * 8).slice(0, 8);
-            const buttonStartZ = 0.14;
-            const buttonStepZ = 0.042;
+            const perPage = getCategoryPageSize();
+            const startRow = currentCategory === 0 ? 1 : 0;
+            const targetMods = buttons[currentCategory].slice(currentPage * perPage).slice(0, perPage);
             targetMods.forEach((buttonData) => {
-                renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, buttonStartZ - (i * buttonStepZ)], [0.09, 0.9, 0.08], [0.82, 0.095], 0.07);
+                renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, searchRowZ(startRow + i)], [0.09, 0.9, 0.08], [0.82, 0.095], 0.07);
                 i++;
             });
         }
@@ -7939,7 +7972,9 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         } catch(_) {}
         menuStructurePatched = true;
         try { rebuildButtonMap(); } catch(_) {}
-        try { setupSearchMenu(); } catch(e) { console.error("[Search] setup:", e); }
+        try { setupSearchBar(); } catch(e) { console.error("[Search] setup:", e); }
+        try { setupSessionMenu(); } catch(e) { console.error("[Session] setup:", e); }
+        try { organizeMainMenu(); } catch(e) { console.error("[Menu] organize:", e); }
     }
     function dumpMenuToTextFile(): string | null {
         const dumpPath = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Animal Company\\DabeansSkiddedMenuDump.txt";
@@ -23901,102 +23936,86 @@ new ButtonInfo({
     rebuildSoundboardButtons();
     rebuildButtonMap();
 
-    // ── Search panel: search bar + QWERTY keyboard + keyboard on/off + results ───────────
+    // ── Search: one compact strip on the main menu (bar + DEL + Keys), results below ────
     let searchQuery: string = "";
-    let searchCatIndex: number = -1;          // keyboard panel (grid)
-    let searchResultsCatIndex: number = -1;   // results list (keyboard off)
-    let searchDisplayBtn: any = null;         // the search bar
-    let searchToggleBtn: any = null;          // Keyboard: ON / OFF
-    let searchDelBtn: any = null;
-    let searchClrBtn: any = null;
-    let searchExitBtn: any = null;
+    let searchKeyboardOpen: boolean = false;
+    let searchDisplayBtn: any = null;         // the bar: "Search: …"
+    let searchDelBtn: any = null;             // backspace
+    let searchKeysBtn: any = null;            // opens / closes the keyboard
+    let searchClearBtn: any = null;           // clears the query and the keyboard
     let searchKeyBtns: Map<string, any> = new Map();
     let searchKeyOrder: string[] = [];
     let searchItemBtns: Map<string, any> = new Map();
     let searchResultsCache: { q: string; list: ButtonInfo[] } = { q: "\u0000", list: [] };
 
-    function setupSearchMenu() {
-        if (searchCatIndex >= 0) return;
-        searchCatIndex = buttons.length;
-        buttons.push([]);
-        searchResultsCatIndex = buttons.length;
-        buttons.push([]);
-
-        searchDisplayBtn = new ButtonInfo({
-            buttonText: "Search: (type below)",
-            method: () => { currentCategory = searchResultsCatIndex; currentPage = 0; },
-            isTogglable: false,
-            toolTip: "Shows the matches for what you typed."
-        });
-        searchToggleBtn = new ButtonInfo({
-            buttonText: "Keyboard: ON",
-            method: () => {
-                currentCategory = (currentCategory === searchCatIndex) ? searchResultsCatIndex : searchCatIndex;
-                currentPage = 0;
-            },
-            isTogglable: false,
-            toolTip: "Turn the keyboard off to see the results; on to type again."
-        });
-        searchDelBtn = new ButtonInfo({
-            buttonText: "DEL",
-            method: () => { searchQuery = searchQuery.slice(0, -1); },
-            isTogglable: false,
-            toolTip: "Delete the last letter."
-        });
-        searchClrBtn = new ButtonInfo({
-            buttonText: "CLR",
-            method: () => { searchQuery = ""; },
-            isTogglable: false,
-            toolTip: "Clear the search."
-        });
-        searchExitBtn = new ButtonInfo({
-            buttonText: "Exit Search",
-            method: () => { currentCategory = 0; currentPage = 0; },
-            isTogglable: false,
-            toolTip: "Back to the main menu."
-        });
-
-        searchKeyOrder = [];
-        searchKeyBtns = new Map();
-        const addKey = (text: string, value: string, tip: string) => {
-            const btn = new ButtonInfo({
-                buttonText: text,
-                method: () => { searchQuery += value; },
-                isTogglable: false,
-                toolTip: tip
-            });
-            searchKeyBtns.set(text, btn);
-            searchKeyOrder.push(text);
-            return btn;
-        };
-        for (const ch of "qwertyuiopasdfghjklzxcvbnm1234567890_-") addKey(ch, ch, "Add '" + ch + "' to the search.");
-        addKey("Space", " ", "Add a space.");
-
-        buttons[searchCatIndex] = [searchDisplayBtn, searchToggleBtn, searchDelBtn, searchClrBtn, searchExitBtn]
-            .concat(searchKeyOrder.map(k => searchKeyBtns.get(k)));
-
-        // main menu entry — first button on page 1 so it's the first thing you see
-        buttons[0].unshift(new ButtonInfo({
-            buttonText: "Search",
-            method: () => { currentCategory = searchCatIndex; currentPage = 0; },
-            isTogglable: false,
-            toolTip: "Search mods and item IDs by name."
-        }));
-        // shortcut on the Spawning page (Regular Items / Mob Spawn / ... live here)
+    function setupSearchBar() {
+        if (searchDisplayBtn) return;
         try {
-            if (Array.isArray(buttons[7])) {
-                buttons[7].push(new ButtonInfo({
-                    buttonText: "Search Items",
-                    method: () => { currentCategory = searchCatIndex; currentPage = 0; },
+            searchDisplayBtn = new ButtonInfo({
+                buttonText: "Search: (tap to type)",
+                method: () => { searchKeyboardOpen = !searchKeyboardOpen; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Tap to type; matches replace the buttons below as you type."
+            });
+            searchDelBtn = new ButtonInfo({
+                buttonText: "DEL",
+                method: () => { searchQuery = searchQuery.slice(0, -1); currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Delete the last character."
+            });
+            searchKeysBtn = new ButtonInfo({
+                buttonText: "Keys",
+                method: () => { searchKeyboardOpen = !searchKeyboardOpen; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Show / hide the keyboard."
+            });
+            searchClearBtn = new ButtonInfo({
+                buttonText: "Clear Search",
+                method: () => { searchQuery = ""; searchKeyboardOpen = false; currentPage = 0; },
+                isTogglable: false,
+                toolTip: "Clear the search and go back to the menu buttons."
+            });
+
+            const addKey = (text: string, value: string, tip: string) => {
+                const btn = new ButtonInfo({
+                    buttonText: text,
+                    method: () => { searchQuery += value; currentPage = 0; },
                     isTogglable: false,
-                    toolTip: "Search mods and item IDs by name."
-                }));
-            }
-        } catch(_) {}
-        setupSessionMenu();
-        organizeMainMenu();
-        rebuildButtonMap();
-        console.log("[Search] panel ready (" + searchKeyOrder.length + " keys)");
+                    toolTip: tip
+                });
+                searchKeyBtns.set(text, btn);
+                searchKeyOrder.push(text);
+            };
+            for (const ch of "qwertyuiopasdfghjklzxcvbnm1234567890") addKey(ch, ch, "Add '" + ch + "'.");
+            addKey("_", "_", "Add an underscore.");
+            addKey("-", "-", "Add a dash.");
+            addKey("Space", " ", "Add a space.");
+            searchKeyBtns.set("CLR", searchClearBtn);
+
+            searchResultsCache = { q: "\u0000", list: [] };
+            // shortcut on the Spawning page: jumps back to the main menu with the bar open
+            try {
+                if (Array.isArray(buttons[7]) && !buttons[7].some((b: any) => b?.buttonText === "Search Items")) {
+                    buttons[7].push(new ButtonInfo({
+                        buttonText: "Search Items",
+                        method: () => { currentCategory = 0; currentPage = 0; searchKeyboardOpen = true; },
+                        isTogglable: false,
+                        toolTip: "Back to the menu with the search bar open."
+                    }));
+                }
+            } catch(_) {}
+            registerSearchBindings();
+            console.log("[Search] compact bar ready (" + searchKeyOrder.length + " keys)");
+        } catch(e) { console.error("[Search] setup: " + e); }
+    }
+
+    // the bar's label changes as you type, so name lookups (theme pass, button map) need
+    // to resolve the strip's live buttons explicitly
+    function registerSearchBindings() {
+        try { buttonMap.set("DEL", searchDelBtn); } catch(_) {}
+        try { buttonMap.set("Keys", searchKeysBtn); } catch(_) {}
+        try { buttonMap.set("Hide", searchKeysBtn); } catch(_) {}
+        try { buttonMap.set("Clear Search", searchClearBtn); } catch(_) {}
     }
 
     // ── Session page: Exit + Force Join Any Code + RPC Blocker ──
@@ -24097,11 +24116,11 @@ new ButtonInfo({
         const q = searchQuery.trim().toLowerCase();
         const out: ButtonInfo[] = [];
         if (!q) return out;
-        // mods: every button in every other category whose name matches
+        // mods: every button in every category whose name matches
         for (let c = 0; c < buttons.length; c++) {
-            if (c === searchCatIndex || c === searchResultsCatIndex) continue;
             for (const b of (buttons[c] ?? [])) {
                 if (!b || !b.buttonText) continue;
+                if (b === searchDisplayBtn || b === searchDelBtn || b === searchKeysBtn || b === searchClearBtn) continue;
                 if (String(b.buttonText).toLowerCase().indexOf(q) >= 0) out.push(b);
             }
         }
@@ -24131,31 +24150,35 @@ new ButtonInfo({
     }
 
     function refreshSearchMenu() {
-        if (searchCatIndex < 0) return;
+        if (!searchDisplayBtn) return;
         if (searchResultsCache.q !== searchQuery) {
             searchResultsCache = { q: searchQuery, list: buildSearchResults() };
         }
-        const label = "Search: " + (searchQuery.length ? searchQuery : "(type below)");
-        if (searchDisplayBtn && searchDisplayBtn.buttonText !== label) searchDisplayBtn.buttonText = label;
-        const toggleLabel = (currentCategory === searchResultsCatIndex) ? "Keyboard: OFF" : "Keyboard: ON";
-        if (searchToggleBtn && searchToggleBtn.buttonText !== toggleLabel) searchToggleBtn.buttonText = toggleLabel;
-        if (currentCategory === searchResultsCatIndex) {
-            if (buttons[searchResultsCatIndex] !== searchResultsCache.list) {
-                buttons[searchResultsCatIndex] = searchResultsCache.list;
-            }
-        }
+        const typed = searchQuery.trim();
+        const shown = typed.length > 22 ? ("…" + typed.slice(-21)) : typed;
+        const label = "Search: " + (shown.length ? shown : (searchKeyboardOpen ? "|" : "(tap to type)"));
+        if (searchDisplayBtn.buttonText !== label) searchDisplayBtn.buttonText = label;
+        const keysLabel = searchKeyboardOpen ? "Hide" : "Keys";
+        if (searchKeysBtn && searchKeysBtn.buttonText !== keysLabel) searchKeysBtn.buttonText = keysLabel;
     }
 
     function getCategoryPageSize(): number {
-        return currentCategory === searchResultsCatIndex ? 6 : 8;
+        if (currentCategory === 0) {
+            const showingResults = searchDisplayBtn && searchQuery.trim() !== "" && !searchKeyboardOpen;
+            return showingResults ? 6 : 7;
+        }
+        return 8;
     }
 
     function getIndex(buttonText: string): ButtonInfo {
         let button = buttonMap.get(buttonText);
-        if (!button) {
-            rebuildButtonMap();
-            button = buttonMap.get(buttonText);
-        }
+        if (button) return button;
+        // the search bar's label changes with every key press, so resolve the strip first
+        if (String(buttonText).indexOf("Search:") === 0 && searchDisplayBtn) return searchDisplayBtn;
+        if (buttonText === "Keys" || buttonText === "Hide") return searchKeysBtn;
+        if (buttonText === "Clear Search") return searchClearBtn;
+        rebuildButtonMap();
+        button = buttonMap.get(buttonText);
         return button;
     }
 
