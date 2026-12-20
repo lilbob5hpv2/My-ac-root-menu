@@ -25459,41 +25459,92 @@ function blockrpc() {
         }
     } catch(e) { console.error("[blockrpc] hook loop: " + e); }
 
-    // Incoming RPCs never run the public RPC_* method: Fusion's weaver calls the
-    // static RPC_*@Invoker(RpcInvokeContext&) with the arguments it read. Hook those
-    // too and drop any whose target behaviour is our own NetPlayer — that is what
-    // blocks other people's (modders') teleports, force, hit, die, stun, etc. on us.
+    // Incoming RPCs never run the public RPC_* method: Fusion's weaver invokes the
+    // static RPC_*@Invoker(RpcInvokeContext&) (through the RpcMeta.Invoke delegate)
+    // with the arguments it read. Hook both the delegate and every NetPlayer invoker,
+    // and drop the RPC when it targets our NetPlayer and came from another player
+    // (Source != local player) — that is what blocks other people's (modders')
+    // teleports, force, hit, die, stun, hide, color, etc. on us while our own game's
+    // RPCs still run.
     let invokers = 0;
     try {
         let rpcCtxCls: any = null;
-        const getRpcContextClass = () => {
-            if (rpcCtxCls) return rpcCtxCls;
+        let ctxOff: any = null;
+        const rpcCtxInfo = () => {
+            if (ctxOff) return ctxOff;
             try { rpcCtxCls = Il2Cpp.domain.assembly("Fusion.Runtime").image.class("Fusion.RpcInvokeContext"); }
             catch(_) { rpcCtxCls = null; }
-            return rpcCtxCls;
+            if (!rpcCtxCls) return null;
+            const hdr = Il2Cpp.Object.headerSize;
+            const off = (n: string): number => { try { return rpcCtxCls.field(n).offset - hdr; } catch(_) { return -1; } };
+            ctxOff = { tb: off("TargetBehaviour"), src: off("Source"), runner: off("Runner") };
+            return ctxOff;
         };
-        const rpcTargetPtr = (ctxRef: any): any => {
+        const rpcCtxPtr = (ctxRef: any): any => {
+            try { if (ctxRef && ctxRef.handle) return ctxRef.handle; return ctxRef || null; }
+            catch(_) { return null; }
+        };
+        let cachedLocalHandle: any = null;
+        const localNetPlayerHandle = (): any => {
+            try { if (cachedLocalHandle && !cachedLocalHandle.isNull?.()) return cachedLocalHandle; } catch(_) {}
             try {
-                const ctxClass = getRpcContextClass();
-                if (!ctxClass) return null;
-                let raw: any = ctxRef;
-                try { if (ctxRef && ctxRef.handle) raw = ctxRef.handle; } catch(_) {}
-                if (!raw || raw.isNull?.()) return null;
-                const off = ctxClass.field("TargetBehaviour").offset - Il2Cpp.Object.headerSize;
-                if (off < 0) return null;
-                return raw.add(off).readPointer();
-            } catch(_) { return null; }
+                const lp = NetPlayer.method("get_localPlayer").invoke();
+                if (lp && !lp.isNull?.() && lp.handle) cachedLocalHandle = lp.handle;
+            } catch(_) {}
+            return cachedLocalHandle;
         };
-        const shouldBlockInvoker = (ctxRef: any): boolean => {
+        // any behaviour sitting on our player object counts as "ours": compare the
+        // transform roots (covers the player's NetworkTransform / NetHand etc.)
+        const rootMatches: Map<string, boolean> = new Map();
+        let rootCacheLocal = "";
+        const belongsToLocalPlayer = (targetPtr: any, localPtr: any): boolean => {
+            try { if (targetPtr.equals(localPtr)) return true; } catch(_) {}
+            const key = String(targetPtr);
+            const localKey = String(localPtr);
+            if (rootCacheLocal !== localKey) { rootMatches.clear(); rootCacheLocal = localKey; }
+            if (rootMatches.has(key)) return rootMatches.get(key) === true;
+            let same = false;
+            try {
+                const t = new Il2Cpp.Object(targetPtr);
+                const l = new Il2Cpp.Object(localPtr);
+                const tr = t.method("get_transform").invoke().method("get_root").invoke();
+                const lr = l.method("get_transform").invoke().method("get_root").invoke();
+                same = !!(tr && lr && tr.handle && lr.handle && tr.handle.equals(lr.handle));
+            } catch(_) { same = false; }
+            rootMatches.set(key, same);
+            return same;
+        };
+        const shouldBlockRpcInvoke = (ctxRef: any): boolean => {
             if (!rpcBlockerEnabled || _selfRPCBypass) return false;
             try {
-                const target = rpcTargetPtr(ctxRef);
+                const info = rpcCtxInfo();
+                const raw = rpcCtxPtr(ctxRef);
+                if (!info || !raw || info.tb < 0) return false;
+                if (raw.isNull?.()) return false;
+                const target = raw.add(info.tb).readPointer();
                 if (!target || target.isNull?.()) return false;
-                const local = NetPlayer.method("get_localPlayer").invoke();
-                if (!local || local.isNull?.() || !local.handle) return false;
-                return target.equals(local.handle);
+                const local = localNetPlayerHandle();
+                if (!local) return false;
+                if (!belongsToLocalPlayer(target, local)) return false;
+                // keep RPCs the local game itself sends/receives for us (Source == us)
+                try {
+                    if (info.runner >= 0 && info.src >= 0) {
+                        const runnerPtr = raw.add(info.runner).readPointer();
+                        if (runnerPtr && !runnerPtr.isNull?.()) {
+                            const runner = new Il2Cpp.Object(runnerPtr);
+                            const pr = runner.method("get_LocalPlayer").invoke();
+                            let localRaw: any = null;
+                            try { localRaw = pr.field("Raw").value; } catch(_) {}
+                            if (typeof localRaw !== "number") { try { localRaw = pr.method("get_Raw").invoke(); } catch(_) {} }
+                            const srcRaw = raw.add(info.src).readS32();
+                            if (typeof localRaw === "number" && srcRaw === localRaw) return false;
+                        }
+                    }
+                } catch(_) {}
+                return true;
             } catch(_) { return false; }
         };
+
         for (const rpcMethod of NetPlayerCls.methods) {
             try {
                 const rpcName = String(rpcMethod.name);
@@ -25501,15 +25552,26 @@ function blockrpc() {
                 if (rpcName.indexOf("@Invoker") < 0) continue;
                 if (!rpcMethod.isStatic) continue;
                 rpcMethod.implementation = function(ctxRef: any) {
-                    if (shouldBlockInvoker(ctxRef)) return;
+                    if (shouldBlockRpcInvoke(ctxRef)) return;
                     return rpcMethod.invoke(ctxRef);
                 };
                 invokers++;
             } catch(_) {}
         }
+
+        // one choke point in front of every RPC meta invoker: the RpcMeta.Invoke delegate
+        try {
+            const DelegateCls = Il2Cpp.domain.assembly("Fusion.Runtime").image.class("Fusion.RpcInvokeDelegate");
+            const delegateInvoke = DelegateCls.method("Invoke", 1);
+            delegateInvoke.implementation = function(ctxRef: any) {
+                if (shouldBlockRpcInvoke(ctxRef)) return;
+                return invokeInstance(delegateInvoke, this, ctxRef);
+            };
+            console.log("[blockrpc] Fusion.RpcInvokeDelegate.Invoke hooked");
+        } catch(e) { console.error("[blockrpc] delegate hook failed: " + e); }
     } catch(e) { console.error("[blockrpc] invoker hook loop: " + e); }
 
-    console.log("[blockrpc] installed — " + hooked + " NetPlayer RPCs + " + invokers + " invokers blocked on self (ON by default, self-RPCs allowed via bypass)");
+    console.log("[blockrpc] installed — " + hooked + " NetPlayer RPCs + " + invokers + " invokers + RpcMeta delegate blocked on self (ON by default, self-RPCs allowed via bypass)");
 }
 
  ArenaItemKilla();
