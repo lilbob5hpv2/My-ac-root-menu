@@ -5387,61 +5387,67 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         updateButtonColor(button, buttonData);
         return button;
     }
-    // ── Compact search: one strip on the main menu, results inline under it ─────────
-    // Row 0 of the menu is the search bar + DEL + Keys; the body below it is either the
-    // keyboard (Keys on), the matches (query typed) or the normal mod buttons.
-    function searchRowZ(row: number): number {
+    // ── Search: bar + keyboard directly on the main page (category 0) ────────────
+    // Everything lives inside the panel's world footprint (width ±0.15, height ±0.19
+    // around the menu root): bar at the top, matches / mod buttons in the middle, the
+    // QWERTY keyboard always shown at the bottom. No DEL / Keys buttons: tapping the
+    // bar clears the query.
+    const SEARCH_BAR_Z = 0.118;
+    function searchRowZ(row: number): number {          // rows 0..4 on the main page
+        return 0.086 - (row * 0.030);
+    }
+    function pageRowZ(row: number): number {            // rows 0..7 on every other page
         return 0.14 - (row * 0.042);
     }
-    function renderSearchStrip(textRootObject: any) {
-        renderMenuButtonObj(textRootObject, searchDisplayBtn, [0.105, -0.18, searchRowZ(0)], [0.09, 0.5, 0.08], [0.82, 0.08], 0.05);
-        renderMenuButtonObj(textRootObject, searchDelBtn, [0.105, 0.2, searchRowZ(0)], [0.09, 0.13, 0.08], [0.82, 0.062], 0.05);
-        renderMenuButtonObj(textRootObject, searchKeysBtn, [0.105, 0.36, searchRowZ(0)], [0.09, 0.14, 0.08], [0.82, 0.058], 0.05);
+    const SEARCH_KEY_STEP_Y = 0.0295;
+    const SEARCH_KEY_ROW_Z = [-0.064, -0.088, -0.112, -0.136];
+    const SEARCH_KEY_SPECIAL_Z = -0.162;
+    const SEARCH_KEY_SCALE = [0.09, 0.0867, 0.0523];    // 0.026 x 0.020 world keys
+    const SEARCH_KEY_WIDE_SCALE = [0.09, 0.3817, 0.0523];// 4-column wide special keys
+    const SEARCH_KEY_TEXT = [0.82, 0.08];
+
+    function renderSearchBar(textRootObject: any) {
+        if (!searchDisplayBtn) return;
+        renderMenuButtonObj(textRootObject, searchDisplayBtn, [0.105, 0, SEARCH_BAR_Z], [0.09, 0.9, 0.065], [0.82, 0.08], 0.05);
     }
-    // Draws whatever belongs under the strip and says whether it did; false means the
-    // normal button page should be drawn instead.
+    function renderSearchKeyboard(textRootObject: any) {
+        const rows: { keys: string; offset: number }[] = [
+            { keys: "qwertyuiop", offset: 0 },
+            { keys: "asdfghjkl", offset: 0.5 },
+            { keys: "zxcvbnm", offset: 1.5 },
+            { keys: "1234567890", offset: 0 }
+        ];
+        rows.forEach((row, r) => {
+            for (let c = 0; c < row.keys.length; c++) {
+                const btn = searchKeyBtns.get(row.keys[c]);
+                if (!btn) continue;
+                const y = ((row.offset + c) - 4.5) * SEARCH_KEY_STEP_Y;
+                renderMenuButtonObj(textRootObject, btn, [0.105, y, SEARCH_KEY_ROW_Z[r]], SEARCH_KEY_SCALE, SEARCH_KEY_TEXT, 0.04);
+            }
+        });
+        const underscore = searchKeyBtns.get("_");
+        const dash = searchKeyBtns.get("-");
+        const space = searchKeyBtns.get("Space");
+        if (underscore) renderMenuButtonObj(textRootObject, underscore, [0.105, -0.13275, SEARCH_KEY_SPECIAL_Z], SEARCH_KEY_SCALE, SEARCH_KEY_TEXT, 0.04);
+        if (dash) renderMenuButtonObj(textRootObject, dash, [0.105, -0.10325, SEARCH_KEY_SPECIAL_Z], SEARCH_KEY_SCALE, SEARCH_KEY_TEXT, 0.04);
+        if (space) renderMenuButtonObj(textRootObject, space, [0.105, -0.0295, SEARCH_KEY_SPECIAL_Z], SEARCH_KEY_WIDE_SCALE, [0.8, 0.065], 0.04);
+        if (searchClearBtn) renderMenuButtonObj(textRootObject, searchClearBtn, [0.105, 0.0885, SEARCH_KEY_SPECIAL_Z], SEARCH_KEY_WIDE_SCALE, [0.8, 0.06], 0.04);
+    }
+    // Draws the matches in the body when a query is typed; false means the normal
+    // mod buttons should be drawn instead.
     function renderSearchInline(textRootObject: any): boolean {
         if (!searchDisplayBtn) return false;
         if (currentCategory !== 0) return false;
+        if (searchQuery.trim() === "") return false;
         try {
-            if (searchKeyboardOpen) {
-                const colStep = 0.08;
-                const keyScale = [0.09, 0.072, 0.08];
-                const keyText = [0.8, 0.07];
-                const rows: { keys: string; offset: number }[] = [
-                    { keys: "qwertyuiop", offset: 0 },
-                    { keys: "asdfghjkl", offset: 0.5 },
-                    { keys: "zxcvbnm", offset: 1.5 },
-                    { keys: "1234567890", offset: 0 }
-                ];
-                rows.forEach((row, r) => {
-                    for (let c = 0; c < row.keys.length; c++) {
-                        const btn = searchKeyBtns.get(row.keys[c]);
-                        if (!btn) continue;
-                        const y = -0.36 + ((row.offset + c) * colStep);
-                        renderMenuButtonObj(textRootObject, btn, [0.105, y, searchRowZ(1 + r)], keyScale, keyText, 0.04);
-                    }
-                });
-                const specialZ = searchRowZ(5);
-                const underscore = searchKeyBtns.get("_");
-                const dash = searchKeyBtns.get("-");
-                const space = searchKeyBtns.get("Space");
-                if (underscore) renderMenuButtonObj(textRootObject, underscore, [0.105, -0.385, specialZ], keyScale, keyText, 0.04);
-                if (dash) renderMenuButtonObj(textRootObject, dash, [0.105, -0.285, specialZ], keyScale, keyText, 0.04);
-                if (space) renderMenuButtonObj(textRootObject, space, [0.105, -0.02, specialZ], [0.09, 0.44, 0.08], keyText, 0.04);
-                if (searchClearBtn) renderMenuButtonObj(textRootObject, searchClearBtn, [0.105, 0.315, searchRowZ(6)], [0.09, 0.23, 0.08], [0.82, 0.062], 0.05);
-                return true;
-            }
-            if (searchQuery.trim() !== "") {
-                const results = searchResultsCache.list;
-                const start = currentPage * 6;
-                const pageBtns = results.slice(start, start + 6);
-                pageBtns.forEach((buttonData, i) => {
-                    renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, searchRowZ(1 + i)], [0.09, 0.9, 0.08], [0.82, 0.095]);
-                });
-                renderMenuButtonObj(textRootObject, searchClearBtn, [0.105, 0, searchRowZ(7)], [0.09, 0.9, 0.08], [0.82, 0.095]);
-                return true;
-            }
+            const perPage = getCategoryPageSize();
+            const results = searchResultsCache.list;
+            const start = currentPage * perPage;
+            const pageBtns = results.slice(start, start + perPage);
+            pageBtns.forEach((buttonData, i) => {
+                renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, searchRowZ(i)], [0.09, 0.9, 0.065], [0.82, 0.095], 0.07);
+            });
+            return true;
         } catch(e) {
             console.error("[Search] inline render: " + e);
         }
@@ -5534,17 +5540,22 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         }
 
         if (currentCategory === 0) {
-            try { renderSearchStrip(textRootObject); } catch(e) { console.error("[Search] strip: " + e); }
+            try { renderSearchBar(textRootObject); } catch(e) { console.error("[Search] bar: " + e); }
         }
         if (!renderSearchInline(textRootObject)) {
             let i = 0;
             const perPage = getCategoryPageSize();
-            const startRow = currentCategory === 0 ? 1 : 0;
+            const mainPage = currentCategory === 0;
             const targetMods = buttons[currentCategory].slice(currentPage * perPage).slice(0, perPage);
             targetMods.forEach((buttonData) => {
-                renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, searchRowZ(startRow + i)], [0.09, 0.9, 0.08], [0.82, 0.095], 0.07);
+                const z = mainPage ? searchRowZ(i) : pageRowZ(i);
+                const scale = mainPage ? [0.09, 0.9, 0.065] : [0.09, 0.9, 0.08];
+                renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, z], scale, [0.82, 0.095], 0.07);
                 i++;
             });
+        }
+        if (currentCategory === 0) {
+            try { renderSearchKeyboard(textRootObject); } catch(e) { console.error("[Search] keyboard: " + e); }
         }
 
         getTransform(menu).method("set_localScale").invoke(
@@ -9999,7 +10010,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "PreviousPage",
                 method: () => {
                     const perPage = getCategoryPageSize();
-                    const lastPage = Math.ceil(buttons[currentCategory].length / perPage) - 1;
+                    const lastPage = Math.max(0, Math.ceil(currentViewCount() / perPage) - 1);
                     currentPage--;
                     if (currentPage < 0) currentPage = lastPage;
                 },
@@ -10009,9 +10020,9 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 buttonText: "NextPage",
                 method: () => {
                     const perPage = getCategoryPageSize();
-                    const lastPage = Math.ceil(buttons[currentCategory].length / perPage) - 1;
+                    const lastPage = Math.max(0, Math.ceil(currentViewCount() / perPage) - 1);
                     currentPage++;
-                    currentPage %= lastPage + 1;
+                    if (currentPage > lastPage) currentPage = 0;
                 },
                 isTogglable: false
             }),
@@ -24198,13 +24209,10 @@ new ButtonInfo({
     rebuildSoundboardButtons();
     rebuildButtonMap();
 
-    // ── Search: one compact strip on the main menu (bar + DEL + Keys), results below ────
+    // ── Search: bar and keyboard live right on the main page (category 0) ───────
     let searchQuery: string = "";
-    let searchKeyboardOpen: boolean = false;
-    let searchDisplayBtn: any = null;         // the bar: "Search: …"
-    let searchDelBtn: any = null;             // backspace
-    let searchKeysBtn: any = null;            // opens / closes the keyboard
-    let searchClearBtn: any = null;           // clears the query and the keyboard
+    let searchDisplayBtn: any = null;         // the bar: "Search: …" (tap = clear)
+    let searchClearBtn: any = null;           // clears the query
     let searchKeyBtns: Map<string, any> = new Map();
     let searchKeyOrder: string[] = [];
     let searchItemBtns: Map<string, any> = new Map();
@@ -24214,28 +24222,18 @@ new ButtonInfo({
         if (searchDisplayBtn) return;
         try {
             searchDisplayBtn = new ButtonInfo({
-                buttonText: "Search: (tap to type)",
-                method: () => { searchKeyboardOpen = !searchKeyboardOpen; currentPage = 0; },
+                buttonText: "Search: tap a key",
+                method: () => {
+                    if (searchQuery !== "") { searchQuery = ""; currentPage = 0; }
+                },
                 isTogglable: false,
-                toolTip: "Tap to type; matches replace the buttons below as you type."
-            });
-            searchDelBtn = new ButtonInfo({
-                buttonText: "DEL",
-                method: () => { searchQuery = searchQuery.slice(0, -1); currentPage = 0; },
-                isTogglable: false,
-                toolTip: "Delete the last character."
-            });
-            searchKeysBtn = new ButtonInfo({
-                buttonText: "Keys",
-                method: () => { searchKeyboardOpen = !searchKeyboardOpen; currentPage = 0; },
-                isTogglable: false,
-                toolTip: "Show / hide the keyboard."
+                toolTip: "Type on the keys below to find mods and items. Tap this bar to clear."
             });
             searchClearBtn = new ButtonInfo({
-                buttonText: "Clear Search",
-                method: () => { searchQuery = ""; searchKeyboardOpen = false; currentPage = 0; },
+                buttonText: "Clear",
+                method: () => { searchQuery = ""; currentPage = 0; },
                 isTogglable: false,
-                toolTip: "Clear the search and go back to the menu buttons."
+                toolTip: "Clear the search and show the menu buttons again."
             });
 
             const addKey = (text: string, value: string, tip: string) => {
@@ -24252,32 +24250,28 @@ new ButtonInfo({
             addKey("_", "_", "Add an underscore.");
             addKey("-", "-", "Add a dash.");
             addKey("Space", " ", "Add a space.");
-            searchKeyBtns.set("CLR", searchClearBtn);
 
             searchResultsCache = { q: "\u0000", list: [] };
-            // shortcut on the Spawning page: jumps back to the main menu with the bar open
+            // shortcut on the Spawning page: jumps back to the main menu
             try {
                 if (Array.isArray(buttons[7]) && !buttons[7].some((b: any) => b?.buttonText === "Search Items")) {
                     buttons[7].push(new ButtonInfo({
                         buttonText: "Search Items",
-                        method: () => { currentCategory = 0; currentPage = 0; searchKeyboardOpen = true; },
+                        method: () => { currentCategory = 0; currentPage = 0; },
                         isTogglable: false,
-                        toolTip: "Back to the menu with the search bar open."
+                        toolTip: "Back to the main page to search mods and item IDs."
                     }));
                 }
             } catch(_) {}
             registerSearchBindings();
-            console.log("[Search] compact bar ready (" + searchKeyOrder.length + " keys)");
+            console.log("[Search] main-page bar + keyboard ready (" + searchKeyOrder.length + " keys)");
         } catch(e) { console.error("[Search] setup: " + e); }
     }
 
     // the bar's label changes as you type, so name lookups (theme pass, button map) need
-    // to resolve the strip's live buttons explicitly
+    // to resolve its live buttons explicitly
     function registerSearchBindings() {
-        try { buttonMap.set("DEL", searchDelBtn); } catch(_) {}
-        try { buttonMap.set("Keys", searchKeysBtn); } catch(_) {}
-        try { buttonMap.set("Hide", searchKeysBtn); } catch(_) {}
-        try { buttonMap.set("Clear Search", searchClearBtn); } catch(_) {}
+        try { buttonMap.set("Clear", searchClearBtn); } catch(_) {}
     }
 
     // ── Session page: Exit + Force Join Any Code + RPC Blocker ──
@@ -24382,7 +24376,7 @@ new ButtonInfo({
         for (let c = 0; c < buttons.length; c++) {
             for (const b of (buttons[c] ?? [])) {
                 if (!b || !b.buttonText) continue;
-                if (b === searchDisplayBtn || b === searchDelBtn || b === searchKeysBtn || b === searchClearBtn) continue;
+                if (b === searchDisplayBtn || b === searchClearBtn) continue;
                 if (String(b.buttonText).toLowerCase().indexOf(q) >= 0) out.push(b);
             }
         }
@@ -24418,30 +24412,36 @@ new ButtonInfo({
         }
         const typed = searchQuery.trim();
         const shown = typed.length > 22 ? ("…" + typed.slice(-21)) : typed;
-        const noMatches = typed !== "" && !searchKeyboardOpen && searchResultsCache.list.length === 0;
+        const noMatches = typed !== "" && searchResultsCache.list.length === 0;
         const label = typed.length === 0
-            ? ("Search: " + (searchKeyboardOpen ? "|" : "(tap to type)"))
+            ? "Search: tap a key"
             : ((noMatches ? "No match: " : "Search: ") + shown);
         if (searchDisplayBtn.buttonText !== label) searchDisplayBtn.buttonText = label;
-        const keysLabel = searchKeyboardOpen ? "Hide" : "Keys";
-        if (searchKeysBtn && searchKeysBtn.buttonText !== keysLabel) searchKeysBtn.buttonText = keysLabel;
     }
 
     function getCategoryPageSize(): number {
-        if (currentCategory === 0) {
-            const showingResults = searchDisplayBtn && searchQuery.trim() !== "" && !searchKeyboardOpen;
-            return showingResults ? 6 : 7;
-        }
-        return 8;
+        return currentCategory === 0 ? 5 : 8;
+    }
+
+    // number of entries the current view can page through (matches when a query is
+    // typed on the main page, the category's mods otherwise)
+    function currentViewCount(): number {
+        if (currentCategory === 0 && searchQuery.trim() !== "") return searchResultsCache.list.length;
+        return (buttons[currentCategory] ?? []).length;
     }
 
     function getIndex(buttonText: string): ButtonInfo {
         let button = buttonMap.get(buttonText);
         if (button) return button;
-        // the search bar's label changes with every key press, so resolve the strip first
-        if (String(buttonText).indexOf("Search:") === 0 && searchDisplayBtn) return searchDisplayBtn;
-        if (buttonText === "Keys" || buttonText === "Hide") return searchKeysBtn;
-        if (buttonText === "Clear Search") return searchClearBtn;
+        // the search bar's label changes as you type; keys / item matches are not in
+        // the category arrays, so resolve every live search button explicitly
+        const text = String(buttonText);
+        if (searchDisplayBtn && (text.indexOf("Search:") === 0 || text.indexOf("No match:") === 0)) return searchDisplayBtn;
+        if (text === "Clear") return searchClearBtn;
+        const keyBtn = searchKeyBtns.get(text);
+        if (keyBtn) return keyBtn;
+        const itemBtn = searchItemBtns.get(text);
+        if (itemBtn) return itemBtn;
         rebuildButtonMap();
         button = buttonMap.get(buttonText);
         return button;
@@ -25459,7 +25459,57 @@ function blockrpc() {
         }
     } catch(e) { console.error("[blockrpc] hook loop: " + e); }
 
-    console.log("[blockrpc] installed — " + hooked + " NetPlayer RPCs blocked on self (ON by default, self-RPCs allowed via bypass)");
+    // Incoming RPCs never run the public RPC_* method: Fusion's weaver calls the
+    // static RPC_*@Invoker(RpcInvokeContext&) with the arguments it read. Hook those
+    // too and drop any whose target behaviour is our own NetPlayer — that is what
+    // blocks other people's (modders') teleports, force, hit, die, stun, etc. on us.
+    let invokers = 0;
+    try {
+        let rpcCtxCls: any = null;
+        const getRpcContextClass = () => {
+            if (rpcCtxCls) return rpcCtxCls;
+            try { rpcCtxCls = Il2Cpp.domain.assembly("Fusion.Runtime").image.class("Fusion.RpcInvokeContext"); }
+            catch(_) { rpcCtxCls = null; }
+            return rpcCtxCls;
+        };
+        const rpcTargetPtr = (ctxRef: any): any => {
+            try {
+                const ctxClass = getRpcContextClass();
+                if (!ctxClass) return null;
+                let raw: any = ctxRef;
+                try { if (ctxRef && ctxRef.handle) raw = ctxRef.handle; } catch(_) {}
+                if (!raw || raw.isNull?.()) return null;
+                const off = ctxClass.field("TargetBehaviour").offset - Il2Cpp.Object.headerSize;
+                if (off < 0) return null;
+                return raw.add(off).readPointer();
+            } catch(_) { return null; }
+        };
+        const shouldBlockInvoker = (ctxRef: any): boolean => {
+            if (!rpcBlockerEnabled || _selfRPCBypass) return false;
+            try {
+                const target = rpcTargetPtr(ctxRef);
+                if (!target || target.isNull?.()) return false;
+                const local = NetPlayer.method("get_localPlayer").invoke();
+                if (!local || local.isNull?.() || !local.handle) return false;
+                return target.equals(local.handle);
+            } catch(_) { return false; }
+        };
+        for (const rpcMethod of NetPlayerCls.methods) {
+            try {
+                const rpcName = String(rpcMethod.name);
+                if (!rpcName.startsWith("RPC_")) continue;
+                if (rpcName.indexOf("@Invoker") < 0) continue;
+                if (!rpcMethod.isStatic) continue;
+                rpcMethod.implementation = function(ctxRef: any) {
+                    if (shouldBlockInvoker(ctxRef)) return;
+                    return rpcMethod.invoke(ctxRef);
+                };
+                invokers++;
+            } catch(_) {}
+        }
+    } catch(e) { console.error("[blockrpc] invoker hook loop: " + e); }
+
+    console.log("[blockrpc] installed — " + hooked + " NetPlayer RPCs + " + invokers + " invokers blocked on self (ON by default, self-RPCs allowed via bypass)");
 }
 
  ArenaItemKilla();
@@ -25799,8 +25849,11 @@ function installForceJoinHooks() {
         console.log("[ForceJoin] missing-room return suppressed while armed");
     } catch(_) {}
 
-    // Arm the forge for the code typed on the room PC, then let the game submit
-    // normally so its own EnterRoom / CheckAndEnterRoom path does the joining.
+    // Arm the forge for the code typed on the room PC, then hand the game its own
+    // target-room state directly (SetTargetRoomAction) so NetworkManager's normal
+    // auto-join connects to the exact code — the room PC's server lookup (the auth
+    // check) is never involved. If handing off the target room fails, the original
+    // submit runs instead with the forged lookup answers armed.
     try {
         const RoomJoinProgramClass = AssemblyCSharp.class("AnimalCompany.RoomJoinComputerProgram");
         const onSubmit = RoomJoinProgramClass.method("OnSubmitCommand", 1);
@@ -25815,6 +25868,11 @@ function installForceJoinHooks() {
                         sendNotification("[Force Join] " + code, false);
                         // the lookup hook scan takes a moment; keep it off the game thread
                         try { setTimeout(() => { try { installForceJoinLookupHooks(); } catch(_) {} }, 0); } catch(_) {}
+                        if (forceJoinSetTargetRoom(code)) {
+                            try { this.field("_joinMessage").value = Il2Cpp.string("Joining " + code + "..."); } catch(_) {}
+                            try { this.method("UpdateScreenOutput", 1).invoke(Il2Cpp.string("Joining " + code + "...")); } catch(_) {}
+                            return;
+                        }
                     }
                 } catch (e) { console.error("[ForceJoin] arm: " + e); }
             }
@@ -25822,6 +25880,56 @@ function installForceJoinHooks() {
         };
         console.log("[ForceJoin] RoomJoinComputerProgram.OnSubmitCommand hooked");
     } catch (e) { console.error("[ForceJoin] OnSubmitCommand hook failed: " + e); }
+}
+
+function forceJoinStatePrimitiveValue(primitive: any): any {
+    if (!primitive || primitive.isNull?.()) return undefined;
+    try { return primitive.method("get_value").invoke(); } catch(_) {}
+    try { return primitive.field("_value").value; } catch(_) {}
+    return undefined;
+}
+
+// Directly sets the game's target room to `code` (the same state the room PC's
+// CheckAndEnterRoom ends up in after its server lookup succeeds). NetworkManager
+// watches targetRoom and auto-joins it, so no private-room API call is made.
+function forceJoinSetTargetRoom(code: string): boolean {
+    try {
+        const AppClass = AssemblyCSharp.class("AnimalCompany.App");
+        const appState = AppClass.method("get_state").invoke();
+        if (!appState || appState.isNull?.()) return false;
+        let gameModeValue: any = 0;
+        try {
+            const netSession = appState.method("get_netSession").invoke();
+            if (netSession && !netSession.isNull?.()) {
+                const gm = forceJoinStatePrimitiveValue(netSession.method("get_gameMode").invoke());
+                if (gm && gm.field) gameModeValue = gm.field("value__").value;
+                else if (typeof gm === "number") gameModeValue = gm;
+            }
+        } catch(_) {}
+        let props: any = null;
+        try {
+            const SessionPropertiesClass = AssemblyCSharp.class("AnimalCompany.SessionProperties");
+            props = SessionPropertiesClass.alloc();
+            try { props.method(".ctor", 0).invoke(); } catch(_) {}
+            try { props.field("friendlyFireEnabled").value = false; } catch(_) {}
+            try { props.field("isPublic").value = false; } catch(_) {}
+            try { props.field("specialEventEnabled").value = false; } catch(_) {}
+        } catch(_) {}
+        const ActionClass = AssemblyCSharp.class("AnimalCompany.SetTargetRoomAction");
+        const action = ActionClass.alloc();
+        try {
+            action.method(".ctor", 5).invoke(Il2Cpp.string(code), gameModeValue, props, 0, true);
+        } catch(e) {
+            console.error("[ForceJoin] SetTargetRoomAction ctor: " + e);
+            return false;
+        }
+        if (!acExecuteGameAction(action)) return false;
+        console.log("[ForceJoin] SetTargetRoomAction(" + code + ", mode " + gameModeValue + ", Any, existingOnly) dispatched");
+        return true;
+    } catch(e) {
+        console.error("[ForceJoin] set target room: " + e);
+        return false;
+    }
 }
 
 // The room PC asks a room-lookup helper for its answer and awaits the Task it returns.
