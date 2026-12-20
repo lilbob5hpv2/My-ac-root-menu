@@ -25540,40 +25540,67 @@ function installForceJoinLookupHooks() {
     if (forceJoinLookupHooksDone) return;
     forceJoinLookupHooksDone = true;
     let hooked = 0;
+    const candidates: any[] = [];
+    const pushClass = (name: string) => {
+        try {
+            const klass = Il2Cpp.domain.assembly("AnimalCompany").image.class(name);
+            if (klass && !klass.isNull?.()) candidates.push(klass);
+        } catch(_) {}
+    };
+    // the lookup is a plain helper somewhere; these are the room-related classes it
+    // can plausibly live on, so only their methods are inspected (walking every class
+    // in the assembly here would stall a frame for seconds)
+    pushClass("AnimalCompany.RoomJoinComputerProgram");
+    pushClass("AnimalCompany.API.AnimalCompanyAPI");
+    pushClass("AnimalCompany.BOSSAdminConsole");
+    pushClass("AnimalCompany.NetSessionPrivateRoomManager");
+    pushClass("AnimalCompany.RoomEntryGate");
+    pushClass("AnimalCompany.NetworkSessionManager");
     try {
-        const image = Il2Cpp.domain.assembly("AnimalCompany").image;
-        for (const klass of image.classes) {
-            let methods: any[] = [];
-            try { methods = klass.methods; } catch(_) { continue; }
-            for (const method of methods) {
-                try {
-                    if (method.isGeneric) continue;
-                    const count = method.parameterCount;
-                    if (count < 2 || count > 3) continue;
-                    const name = String(method.name ?? "");
-                    if (name.toLowerCase().indexOf("room") < 0) continue;
-                    const ret = String(method.returnType?.name ?? "");
-                    if (ret.indexOf("Task") < 0) continue;
-                    if (ret.indexOf("PrivateRoomCommonResponse") < 0) continue;
-                    if (method.returnType.name.indexOf("Nullable") >= 0) continue;
-                    method.implementation = function () {
-                        const args = Array.prototype.slice.call(arguments);
-                        if (!forceJoinActive()) return invokeInstance(method, this, ...args);
-                        try {
-                            const task = forceJoinTask();
-                            console.log("[ForceJoin] forged lookup answer for " + forceJoinCode + " (" + name + ")");
-                            return task;
-                        } catch (e) {
-                            console.error("[ForceJoin] lookup forge failed (" + name + "): " + e);
-                            return invokeInstance(method, this, ...args);
-                        }
-                    };
-                    hooked++;
-                } catch(_) {}
-            }
+        const seen = new Set<any>();
+        for (const klass of Il2Cpp.domain.assembly("AnimalCompany").image.classes) {
+            let name = "";
+            try { name = String(klass.name ?? ""); } catch(_) { continue; }
+            if (!/room|join|private/i.test(name)) continue;
+            if (name.indexOf("<>") >= 0 || name.indexOf("d__") >= 0) continue;
+            if (seen.has(name)) continue;
+            seen.add(name);
+            candidates.push(klass);
         }
-    } catch (e) { console.error("[ForceJoin] lookup scan failed: " + e); }
+    } catch(e) { console.error("[ForceJoin] class scan failed: " + e); }
+
+    for (const klass of candidates) {
+        let methods: any[] = [];
+        try { methods = klass.methods; } catch(_) { continue; }
+        for (const method of methods) {
+            try {
+                if (method.isGeneric) continue;
+                const count = method.parameterCount;
+                if (count < 2 || count > 3) continue;
+                const name = String(method.name ?? "");
+                if (name.toLowerCase().indexOf("room") < 0) continue;
+                const ret = String(method.returnType?.name ?? "");
+                if (ret.indexOf("Task") < 0) continue;
+                if (ret.indexOf("PrivateRoomCommonResponse") < 0) continue;
+                if (ret.indexOf("Nullable") >= 0) continue;
+                method.implementation = function () {
+                    const args = Array.prototype.slice.call(arguments);
+                    if (!forceJoinActive()) return invokeInstance(method, this, ...args);
+                    try {
+                        const task = forceJoinTask();
+                        console.log("[ForceJoin] forged lookup answer for " + forceJoinCode + " (" + name + ")");
+                        return task;
+                    } catch (e) {
+                        console.error("[ForceJoin] lookup forge failed (" + name + "): " + e);
+                        return invokeInstance(method, this, ...args);
+                    }
+                };
+                hooked++;
+            } catch(_) {}
+        }
+    }
     console.log("[ForceJoin] lookup hooks installed — " + hooked + " room lookup method(s)");
+    if (hooked === 0) console.warn("[ForceJoin] no room lookup method found — the parser hook is the only path");
 }
 
 console.log([
