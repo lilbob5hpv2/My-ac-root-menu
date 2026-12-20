@@ -9182,6 +9182,90 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         return ".";
     }
 
+    // Where the game process thinks it is has nothing to do with where you dropped your
+    // Sounds folder, so the soundboard checks every place a file could plausibly live and
+    // uses the first one that actually holds audio. (The old code only looked in
+    // <cwd>/Sounds, which on Android is usually "/" — it then created an empty folder
+    // there and the list stayed blank forever, which is why Refresh/Sounds showed nothing.)
+    function getSoundSearchDirs(): string[] {
+        const dirs: string[] = [];
+        const push = (dir: string) => {
+            if (!dir) return;
+            const clean = dir.replace(/\\/g, "/").replace(/\/+$/, "");
+            if (!clean || dirs.indexOf(clean) >= 0) return;
+            dirs.push(clean);
+        };
+        const cwd = getScriptDir();
+        push(cwd + "/Sounds");
+        push(cwd);
+        try {
+            const ApplicationClass = Il2Cpp.domain.assembly("UnityEngine.CoreModule").image.class("UnityEngine.Application");
+            const dataPath = String(ApplicationClass.method("get_dataPath").invoke()?.content ?? "");
+            if (dataPath) {
+                push(dataPath.replace(/\\/g, "/") + "/Sounds");
+                push(dataPath.replace(/\\/g, "/"));
+            }
+        } catch(_) {}
+        try {
+            const ApplicationClass = Il2Cpp.domain.assembly("UnityEngine.CoreModule").image.class("UnityEngine.Application");
+            const pkg = String(ApplicationClass.method("get_identifier").invoke()?.content ?? "");
+            if (pkg) {
+                push("/sdcard/Android/data/" + pkg + "/files/Sounds");
+                push("/storage/emulated/0/Android/data/" + pkg + "/files/Sounds");
+                push("/sdcard/Android/media/" + pkg + "/Sounds");
+            }
+        } catch(_) {}
+        push("/sdcard/Sounds");
+        push("/storage/emulated/0/Sounds");
+        push("/sdcard/Documents/Sounds");
+        push("/sdcard/Download/Sounds");
+        push("/storage/emulated/0/Download/Sounds");
+        push("/sdcard/Download");
+        return dirs;
+    }
+
+    function listSoundFiles(dir: string): string[] {
+        const out: string[] = [];
+        try {
+            const DirectoryClass = Il2Cpp.domain.assembly("mscorlib").image.class("System.IO.Directory");
+            const normalized = dir.replace(/\//g, "\\");
+            const exists = DirectoryClass.method("Exists", 1).invoke(Il2Cpp.string(normalized));
+            if (!exists) return out;
+            for (const pattern of ["*.mp3", "*.wav", "*.MP3", "*.WAV"]) {
+                try {
+                    const filesArray = DirectoryClass.method("GetFiles", 2).invoke(Il2Cpp.string(normalized), Il2Cpp.string(pattern));
+                    if (!filesArray || filesArray.isNull?.()) continue;
+                    const count = filesArray.length ?? 0;
+                    for (let i = 0; i < count; i++) {
+                        const fileValue = filesArray.get(i);
+                        const filePath = String(fileValue?.content ?? fileValue?.toString?.() ?? "");
+                        if (!filePath) continue;
+                        const ext = getFileExtension(filePath);
+                        if (ext !== "mp3" && ext !== "wav") continue;
+                        if (out.indexOf(filePath) < 0) out.push(filePath);
+                    }
+                } catch(_) {}
+            }
+        } catch(e) {
+            console.error("[Soundboard] scan " + dir + ": " + e);
+        }
+        return out;
+    }
+
+    // union of every candidate folder, so sounds work wherever they were put
+    function collectSoundFiles(): { files: string[]; dirs: string[] } {
+        const files: string[] = [];
+        const hits: string[] = [];
+        for (const dir of getSoundSearchDirs()) {
+            const found = listSoundFiles(dir);
+            if (found.length === 0) continue;
+            hits.push(dir);
+            for (const f of found) if (files.indexOf(f) < 0) files.push(f);
+        }
+        files.sort();
+        return { files, dirs: hits };
+    }
+
     function readIl2CppBytes(byteArray: any): Uint8Array | null {
         try {
             if (!byteArray || byteArray.isNull?.()) return null;
@@ -9515,6 +9599,18 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         }
     }
 
+    let soundboardCatIndex: number = 20;
+    function resolveSoundboardCategory(): number {
+        try {
+            for (let c = 0; c < buttons.length; c++) {
+                const list = buttons[c];
+                if (!Array.isArray(list)) continue;
+                if (list.some((b: any) => b?.buttonText === "Exit Soundboard")) return c;
+            }
+        } catch(_) {}
+        return soundboardCatIndex;
+    }
+
     function rebuildSoundboardButtons(): void {
         const soundboardButtons = [
             new ButtonInfo({
@@ -9522,6 +9618,21 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 method: () => { currentCategory = 0; currentPage = 0; },
                 isTogglable: false,
                 toolTip: ""
+            }),
+            new ButtonInfo({
+                buttonText: "Refresh Sounds",
+                method: () => {
+                    const scan = collectSoundFiles();
+                    rebuildSoundboardButtons();
+                    reloadMenu();
+                    if (scan.files.length > 0) {
+                        sendNotification(scan.files.length + " sound(s) found", false);
+                    } else {
+                        sendNotification("No sounds found — drop .wav/.mp3 into " + getSoundSearchDirs()[0], false, 6);
+                    }
+                },
+                isTogglable: false,
+                toolTip: "Re-scans every folder it can read for .wav/.mp3 files."
             }),
             new ButtonInfo({
                 buttonText: "Play Sounds",
@@ -9534,54 +9645,32 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 toolTip: ""
             }),
             new ButtonInfo({
-                buttonText: "Reload Sounds",
-                method: () => {
-                    rebuildSoundboardButtons();
-                    reloadMenu();
-                    sendNotification("Sounds reloaded!", false);
-                },
-                isTogglable: false,
-                toolTip: ""
-            }),
-            new ButtonInfo({
                 buttonText: "Stop All",
                 method: () => { stopSound(); },
                 isTogglable: false,
                 toolTip: ""
             })
         ];
+        let found = 0;
         try {
-            const DirectoryClass = Il2Cpp.domain.assembly("mscorlib").image.class("System.IO.Directory");
-            const soundsDir = getScriptDir() + "/Sounds";
-            const normalizedSoundsDir = soundsDir.replace(/\//g, "\\");
-            const exists = DirectoryClass.method("Exists", 1).invoke(Il2Cpp.string(normalizedSoundsDir));
-            if (!exists) DirectoryClass.method("CreateDirectory", 1).invoke(Il2Cpp.string(normalizedSoundsDir));
-            const filesList: string[] = [];
-            for (const pattern of ["*.mp3", "*.wav"]) {
-                const filesArray = DirectoryClass.method("GetFiles", 2).invoke(Il2Cpp.string(normalizedSoundsDir), Il2Cpp.string(pattern));
-                if (filesArray && !filesArray.isNull?.()) {
-                    for (let i = 0; i < filesArray.length; i++) {
-                        const fileValue = filesArray.get(i);
-                        const filePath = String(fileValue?.content ?? fileValue?.toString?.() ?? "");
-                        const ext = getFileExtension(filePath);
-                        if (ext === "mp3" || ext === "wav") filesList.push(filePath);
-                    }
-                }
-            }
-            filesList.sort();
-            for (const filePath of filesList) {
+            const scan = collectSoundFiles();
+            found = scan.files.length;
+            for (const filePath of scan.files) {
                 const nameOnly = getFileNameWithoutExtension(filePath);
                 soundboardButtons.push(new ButtonInfo({
                     buttonText: nameOnly,
                     method: () => { playSound(filePath); },
                     isTogglable: false,
-                    toolTip: ""
+                    toolTip: filePath
                 }));
             }
+            if (found > 0) console.log("[Soundboard] " + found + " sound(s) from " + scan.dirs.join(", "));
+            else console.warn("[Soundboard] no audio in: " + getSoundSearchDirs().join(", "));
         } catch(e) {
             console.error("[Soundboard] Error scanning directory:", e);
         }
-        buttons[20] = soundboardButtons;
+        soundboardCatIndex = resolveSoundboardCategory();
+        buttons[soundboardCatIndex] = soundboardButtons;
         try { rebuildButtonMap(); } catch(_) {}
     }
 
@@ -9713,9 +9802,13 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             }),
             new ButtonInfo({
                 buttonText: "Soundboard",
-                method: () => { rebuildSoundboardButtons(); currentCategory = 20; currentPage = 0; },
+                method: () => {
+                    rebuildSoundboardButtons();
+                    currentCategory = soundboardCatIndex;
+                    currentPage = 0;
+                },
                 isTogglable: false,
-                toolTip: ""
+                toolTip: "Your .wav/.mp3 sounds — Refresh Sounds re-scans for new files."
             }),
 
         ],
@@ -24101,13 +24194,13 @@ new ButtonInfo({
         } catch(e) { console.error("[Session] setup: " + e); }
     }
 
-    // ── Organize: main menu order (Search first, Credits last), Sell All Items on top of Item mods ──
+    // ── Organize: main menu order (Soundboard up front, Credits last), Sell All Items on top of Item mods ──
     function organizeMainMenu() {
         try {
             const order = [
-                "Search", "Settings", "Session", "Spawning", "Item mods", "Gun mods", "Over Powered",
+                "Soundboard", "Settings", "Session", "Spawning", "Item mods", "Gun mods", "Over Powered",
                 "Movement mods", "Player mods", "Other Players", "Whitelist mods", "Stuff",
-                "RPC Stuff", "Themes", "Raid", "Arena", "UX", "Name Changer", "Soundboard", "Credits"
+                "RPC Stuff", "Themes", "Raid", "Arena", "UX", "Name Changer", "Credits"
             ];
             const rank = (b: any) => {
                 const i = order.indexOf(String(b?.buttonText ?? ""));
