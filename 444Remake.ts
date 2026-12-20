@@ -2250,7 +2250,32 @@ Il2Cpp.perform(async () => {
         } catch(_) {}
     }
 
-    
+    // frida-il2cpp-bridge (13) finds the il2cpp array "elements" offset by
+    // scanning for a single "v" character, which can match an earlier header
+    // field by chance and leave every array read pointing at garbage
+    // ("Error: access violation accessing 0x..."). Upstream fix is
+    // frida-il2cpp-bridge PR #717: scan for a longer sentinel string instead.
+    // Reinstall the getter here before anything in the script touches an array.
+    try {
+        let arrayElementsOffset: any = null;
+        const getArrayElementsOffset = (): any => {
+            if (arrayElementsOffset !== null) return arrayElementsOffset;
+            const array = Il2Cpp.string("vfsfitvnm").object.method("ToCharArray", 0).invoke();
+            const hits = Memory.scanSync(array.handle, 0xff, "76 00 66 00 73 00 66 00 69 00 74 00 76 00 6e 00 6d 00");
+            if (!hits || hits.length === 0) throw new Error("couldn't find elements offset");
+            arrayElementsOffset = hits[0].address.sub(array.handle);
+            return arrayElementsOffset;
+        };
+        Object.defineProperty(Il2Cpp.Array.prototype, "elements", {
+            configurable: true,
+            get: function () {
+                return new Il2Cpp.Pointer(this.handle.add(getArrayElementsOffset()), this.elementType);
+            }
+        });
+        console.log("[Array] elements offset patched (PR #717)");
+    } catch (e) { console.error("[Array] elements patch failed: " + e); }
+
+
     objectReference = Il2Cpp.reference(Il2Cpp.domain.assembly("mscorlib").image.class("System.Object").alloc());
 
     const images = {
@@ -25071,7 +25096,6 @@ function blockrpc() {
 
  ArenaItemKilla();
  blockrpc();
- installForceJoinHooks();
 
 let infHealthEnabled = false;
 const infHealthHook = NetPlayer.method("get_maxHealth");
@@ -25292,6 +25316,7 @@ function forceJoinMakeResponse(): any {
 function installForceJoinHooks() {
     if (forceJoinHooksInstalled) return;
     forceJoinHooksInstalled = true;
+    console.log("[ForceJoin] installing hooks");
 
     // The server payload parser — this is where "room not open / expired / banned"
     // gets decided, so it is the place to hand back an open room while armed.
