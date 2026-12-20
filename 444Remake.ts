@@ -4120,31 +4120,105 @@ function acFindRunnerSpawnMethod(runner: any, firstParamLeaf: string): any {
     } catch(_) { return null; }
 }
 
-function acInvokeRunnerSpawn(runner: any, spawnMethod: any, firstArg: any, pos: any, rot: any): any {
+function acInvokeRunnerSpawn(runner: any, spawnMethod: any, firstArg: any, pos: any, rot: any, spawnFlags: number = 0, onBeforeSpawned: any = null): any {
     const p = spawnMethod.parameters;
     const posArg = acBuildNullable(p[1].type, true, acNormalizeForWrite(p[1].type, pos));
     const rotArg = acBuildNullable(p[2].type, true, acNormalizeForWrite(p[2].type, rot));
     const authArg = acBuildNullable(p[3].type, false, acZeroForType(p[3].type));
-    const onBeforeArg = p[4].type.class.isValueType ? acZeroForType(p[4].type) : NULL;
-    return spawnMethod.bind(runner).invoke(firstArg, posArg, rotArg, authArg, onBeforeArg, 0);
+    const onBeforeArg = p[4].type.class.isValueType
+        ? acZeroForType(p[4].type)
+        : (onBeforeSpawned ? onBeforeSpawned : NULL);
+    return spawnMethod.bind(runner).invoke(firstArg, posArg, rotArg, authArg, onBeforeArg, spawnFlags);
+}
+
+// Fusion.NetworkObjectFlags.MasterClientObject: with this baked into a prefab, the
+// spawned instance belongs to the session's master client — spawning it from a normal
+// client either hands the object to the master client or leaves it unusable. Passing
+// NetworkSpawnFlags.SharedModeStateAuthLocalPlayer (4) keeps state authority with us,
+// which is exactly what Fusion says to do for those prefabs from a non-master client.
+const AC_FLAG_MASTER_CLIENT_OBJECT = 131072;
+const AC_SPAWN_FLAG_LOCAL_STATE_AUTH = 4;
+const AC_FLAG_DESTROY_WHEN_AUTH_LEAVES = 262144;
+
+function acPrefabSpawnFlags(prefab: any): number {
+    let flags = 0;
+    try { flags = Number(prefab.field("Flags").value) || 0; } catch(_) { return 0; }
+    let out = 0;
+    if ((flags & AC_FLAG_MASTER_CLIENT_OBJECT) !== 0) out |= AC_SPAWN_FLAG_LOCAL_STATE_AUTH;
+    // keep a prefab that would vanish with its state authority alive for the room
+    if ((flags & AC_FLAG_DESTROY_WHEN_AUTH_LEAVES) !== 0) out |= AC_SPAWN_FLAG_LOCAL_STATE_AUTH;
+    return out;
+}
+
+let acAuthorityClaims: any[] = [];
+function acClaimStateAuthority(obj: any): boolean {
+    try {
+        if (!obj || obj.isNull?.()) return false;
+        let has = false;
+        try { has = !!obj.method("get_HasStateAuthority").invoke(); } catch(_) { return false; }
+        if (has) return true;
+        try { obj.method("RequestStateAuthority").invoke(); } catch(_) {}
+        try {
+            const runner = obj.method("get_Runner").invoke();
+            const id = obj.method("get_Id").invoke();
+            if (runner && !runner.isNull?.()) {
+                try { runner.method("RequestStateAuthority", 1).invoke(id); } catch(_) {}
+            }
+        } catch(_) {}
+        return true;
+    } catch(_) { return false; }
+}
+
+function acQueueAuthorityClaim(obj: any): void {
+    try {
+        if (!obj || obj.isNull?.()) return;
+        if (acAuthorityClaims.length > 48) acAuthorityClaims.splice(0, acAuthorityClaims.length - 48);
+        acAuthorityClaims.push({ object: obj, tries: 0, nextTry: 0 });
+    } catch(_) {}
+}
+
+function updateAuthorityClaims(): void {
+    for (let i = acAuthorityClaims.length - 1; i >= 0; i--) {
+        const entry = acAuthorityClaims[i];
+        try {
+            if (!entry.object || entry.object.isNull?.()) { acAuthorityClaims.splice(i, 1); continue; }
+            let has = true;
+            try { has = !!entry.object.method("get_HasStateAuthority").invoke(); } catch(_) {}
+            if (has || entry.tries >= 16) { acAuthorityClaims.splice(i, 1); continue; }
+            if (time < entry.nextTry) continue;
+            entry.tries++;
+            entry.nextTry = time + 0.25;
+            acClaimStateAuthority(entry.object);
+        } catch(_) { acAuthorityClaims.splice(i, 1); }
+    }
 }
 
 function acSpawnNetworkObjectPrefab(prefab: any, pos: any, rot: any): any {
-    // 1) the game's own helper: PrefabGenerator.SpawnNetworkObject(prefab, position, rotation)
-    try {
-        const spawned = PrefabGen.method("SpawnNetworkObject", 3).invoke(prefab, pos, rot);
-        if (spawned && !spawned.isNull?.()) return spawned;
-    } catch(e) { console.error("[Prefab] SpawnNetworkObject: " + e); }
+    const spawnFlags = acPrefabSpawnFlags(prefab);
+    // same delegate the mob spawner uses: it whitelists the new object with
+    // MobSpawnValidator, so mob-controller prefabs are not culled as invalid spawns
+    let onBefore: any = null;
+    try { onBefore = getBeforeMobSpawnDelegate(); } catch(_) { onBefore = null; }
 
-    // 2) Fusion's NetworkRunner.Spawn(NetworkObject, Nullable<Vector3>, Nullable<Quaternion>, ...)
+    // 1) Fusion's own Spawn with flags we choose — this is the path that works on a
+    //    normal client for master-client-flagged prefabs.
     try {
         const runner = acGetNetworkRunner();
-        if (!runner) return null;
-        const spawnMethod = acFindRunnerSpawnMethod(runner, "NetworkObject");
-        if (!spawnMethod) return null;
-        const spawned = acInvokeRunnerSpawn(runner, spawnMethod, prefab, pos, rot);
-        if (spawned && !spawned.isNull?.()) return spawned;
+        if (runner) {
+            const spawnMethod = acFindRunnerSpawnMethod(runner, "NetworkObject");
+            if (spawnMethod) {
+                const spawned = acInvokeRunnerSpawn(runner, spawnMethod, prefab, pos, rot, spawnFlags, onBefore);
+                if (spawned && !spawned.isNull?.()) { acQueueAuthorityClaim(spawned); return spawned; }
+            }
+        }
     } catch(e) { console.error("[Prefab] Spawn(NetworkObject): " + e); }
+
+    // 2) the game's own helper: PrefabGenerator.SpawnNetworkObject(prefab, position, rotation)
+    //    (it hardcodes default spawn flags, so it can leave master-client prefabs dead)
+    try {
+        const spawned = PrefabGen.method("SpawnNetworkObject", 3).invoke(prefab, pos, rot);
+        if (spawned && !spawned.isNull?.()) { acQueueAuthorityClaim(spawned); return spawned; }
+    } catch(e) { console.error("[Prefab] SpawnNetworkObject: " + e); }
     return null;
 }
 
@@ -4160,8 +4234,8 @@ function spawnNetworkPrefab(prefabName: string, pos: any, rot: any) {
             const runner = acGetNetworkRunner();
             const spawnMethod = runner ? acFindRunnerSpawnMethod(runner, "String") : null;
             if (spawnMethod) {
-                const spawned = acInvokeRunnerSpawn(runner, spawnMethod, Il2Cpp.string(String(prefabName)), pos, rot);
-                if (spawned && !spawned.isNull?.()) { spawnedNetworkPrefabs.push(spawned); return spawned; }
+                const spawned = acInvokeRunnerSpawn(runner, spawnMethod, Il2Cpp.string(String(prefabName)), pos, rot, AC_SPAWN_FLAG_LOCAL_STATE_AUTH);
+                if (spawned && !spawned.isNull?.()) { acQueueAuthorityClaim(spawned); spawnedNetworkPrefabs.push(spawned); return spawned; }
             }
         } catch(e) { console.error("[Prefab] Spawn(string): " + e); }
         console.warn("[Prefab] Not found / spawn failed: " + prefabName);
@@ -23943,6 +24017,8 @@ new ButtonInfo({
                     enableMethod: () => {
                         forceJoinAnyCodeEnabled = true;
                         installForceJoinHooks();
+                        try { setTimeout(() => { try { installForceJoinLookupHooks(); } catch(_) {} }, 0); }
+                        catch(_) { installForceJoinLookupHooks(); }
                         sendNotification("Force Join ON — type any code on the room PC", false);
                     },
                     disableMethod: () => {
@@ -23952,7 +24028,7 @@ new ButtonInfo({
                         sendNotification("Force Join OFF", false);
                     },
                     isTogglable: true,
-                    toolTip: "Forces the room PC private-room check to pass for whatever code you type — joins the exact code you enter."
+                    toolTip: "Skips the private-room lookup for whatever code you type on the room PC — joins the exact code you enter, even a full / private / banned one."
                 }),
                 new ButtonInfo({
                     buttonText: "RPC Blocker",
@@ -24378,6 +24454,7 @@ new ButtonInfo({
         }
         cleanupDeadTrackedObjects(spawnedNetworkPrefabs);
         cleanupDeadTrackedObjects(spawnedPersistentMobs);
+        updateAuthorityClaims();
         if (mobForceStayEnabled) {
             for (const mob of spawnedPersistentMobs) {
                 try {
@@ -25096,6 +25173,7 @@ function blockrpc() {
 
  ArenaItemKilla();
  blockrpc();
+ installForceJoinHooks();
 
 let infHealthEnabled = false;
 const infHealthHook = NetPlayer.method("get_maxHealth");
@@ -25239,6 +25317,14 @@ function forceJoinMakeResponse(): any {
     const userStr = Il2Cpp.string(userId);
     const codeStr = Il2Cpp.string(forceJoinCode);
     const nowSec = Math.floor(Date.now() / 1000);
+    // everything the forged struct points at has to survive until it has been
+    // marshalled, so pin it — a raw pointer into a collected object is a crash
+    const keep: any[] = [userStr, codeStr];
+    const pin = (obj: any) => {
+        if (!obj) return;
+        keep.push(obj);
+        try { keep.push(obj.ref(true)); } catch(_) {}
+    };
 
     // clock object — keeps the forged room "open"
     let clockPtr: any = NULL;
@@ -25249,6 +25335,7 @@ function forceJoinMakeResponse(): any {
         try { clock.field("observedAt").value = nowSec; } catch(_) {}
         try { clock.field("paused").value = false; } catch(_) {}
         clockPtr = clock.handle;
+        pin(clock);
     } catch(_) {}
 
     // vip settings / moderation — plain room defaults, present so nothing null-derefs
@@ -25257,6 +25344,7 @@ function forceJoinMakeResponse(): any {
         const vs = VipSettingsClass.alloc();
         try { vs.method(".ctor", 0).invoke(); } catch(_) {}
         vipSettingsPtr = vs.handle;
+        pin(vs);
     } catch(_) {}
     let vipModerationPtr: any = NULL;
     try {
@@ -25265,6 +25353,7 @@ function forceJoinMakeResponse(): any {
         try { vm.field("bannedUsers").value = Il2Cpp.array(BanClass, 0).handle; } catch(_) {}
         try { vm.field("history").value = Il2Cpp.array(HistoryClass, 0).handle; } catch(_) {}
         vipModerationPtr = vm.handle;
+        pin(vm);
     } catch(_) {}
 
     // members: just us, so owner / member checks pass; bans: empty
@@ -25309,8 +25398,54 @@ function forceJoinMakeResponse(): any {
 
     const response = new Il2Cpp.ValueType(respPtr, ResponseClass.type);
     // keep the buffers / managed objects alive until the next forged answer
-    forceJoinKeep = [response, respPtr, roomPtr, userStr, codeStr, membersArr, bansArr];
-    return response;
+    keep.push(response, respPtr, roomPtr, membersArr, bansArr);
+    forceJoinKeep = keep;
+    // Hand back a plain alias array rather than the Il2Cpp.ValueType: turning the
+    // forged struct into bridge values reads its string fields as Il2Cpp objects,
+    // which Frida then refuses to marshal back out of a struct return, so the hook
+    // threw and the game silently used the real (rejected) server answer instead.
+    // NativePointers marshal cleanly, so build the array ourselves.
+    return forceJoinAliasValue(response);
+}
+
+// Mirrors Il2Cpp.Type#fridaAlias so a forged struct can be returned as plain data:
+// primitives/Int64 as numbers, references as NativePointers, value types nested.
+function forceJoinAliasValue(value: any): any {
+    try {
+        if (value === null || value === undefined) return 0;
+        if (value instanceof Il2Cpp.ValueType) {
+            // enums travel as their underlying integer, not as a nested struct
+            if (value.type?.class?.isEnum) {
+                try { return value.field("value__").value; } catch(_) { return 0; }
+            }
+            const fields = value.type.class.fields.filter((f: any) => !f.isStatic);
+            if (fields.length === 0) return [0];
+            return fields.map((f: any) => {
+                let inner: any = null;
+                try { inner = f.bind(value).value; } catch(_) { inner = null; }
+                return forceJoinAliasValue(inner);
+            });
+        }
+        if (typeof value === "boolean") return value ? 1 : 0;
+        if (typeof value === "number") return value;
+        if (value instanceof Int64 || value instanceof UInt64) return value;
+        if (value.handle) {
+            const h: any = value.handle;
+            if (h && h.isNull?.()) return 0;
+            return h;
+        }
+        return 0;
+    } catch(_) { return 0; }
+}
+
+let forceJoinFromResult: any = null;
+function forceJoinTask(): any {
+    const ResponseClass = AssemblyCSharp.class("AnimalCompany.API.AnimalCompanyAPI.PrivateRoomCommonResponse");
+    if (!forceJoinFromResult) {
+        const TaskClass = Il2Cpp.corlib.class("System.Threading.Tasks.Task");
+        forceJoinFromResult = TaskClass.method("FromResult").inflate(ResponseClass);
+    }
+    return forceJoinFromResult.invoke(forceJoinMakeResponse());
 }
 
 function installForceJoinHooks() {
@@ -25326,9 +25461,8 @@ function installForceJoinHooks() {
         parse.implementation = function (payload) {
             if (!forceJoinActive()) return parse.invoke(payload);
             try {
-                const forced = forceJoinMakeResponse();
-                console.log("[ForceJoin] forged private-room response for " + forceJoinCode);
-                return forced;
+                console.log("[ForceJoin] forged parsed payload for " + forceJoinCode);
+                return forceJoinMakeResponse();
             } catch (e) {
                 console.error("[ForceJoin] forge failed: " + e);
                 return parse.invoke(payload);
@@ -25344,15 +25478,34 @@ function installForceJoinHooks() {
         const handled = ApiClass.method("HandlePrivateRoomApiResponse", 1);
         handled.implementation = function (task) {
             if (!forceJoinActive()) return invokeInstance(handled, this, task);
-            try {
-                return forceJoinMakeResponse();
-            } catch (e) {
+            try { return forceJoinMakeResponse(); } catch (e) {
                 console.error("[ForceJoin] forge failed: " + e);
                 return invokeInstance(handled, this, task);
             }
         };
         console.log("[ForceJoin] HandlePrivateRoomApiResponse hooked");
     } catch (e) { console.error("[ForceJoin] Handle hook failed: " + e); }
+
+    // Once we are in, the session's own room refresh would slap the real ban list
+    // (and bounce us for a "missing" room) back on. Skip both while armed.
+    try {
+        const banAction = AssemblyCSharp.class("AnimalCompany.UpdateNetSessionPrivateRoomBannedUsersAction");
+        const banExecute = banAction.method("Execute", 1);
+        banExecute.implementation = function (state) {
+            if (forceJoinActive()) return;
+            return invokeInstance(banExecute, this, state);
+        };
+        console.log("[ForceJoin] banned-users session update suppressed while armed");
+    } catch(_) {}
+    try {
+        const missingAction = AssemblyCSharp.class("AnimalCompany.ReturnFromMissingPrivateRoomAction");
+        const missingExecute = missingAction.method("Execute", 1);
+        missingExecute.implementation = function (state) {
+            if (forceJoinActive()) return;
+            return invokeInstance(missingExecute, this, state);
+        };
+        console.log("[ForceJoin] missing-room return suppressed while armed");
+    } catch(_) {}
 
     // Arm the forge for the code typed on the room PC, then let the game submit
     // normally so its own EnterRoom / CheckAndEnterRoom path does the joining.
@@ -25368,6 +25521,8 @@ function installForceJoinHooks() {
                         forceJoinUntil = Date.now() + 60000;
                         console.log("[ForceJoin] armed for " + code);
                         sendNotification("[Force Join] " + code, false);
+                        // the lookup hook scan takes a moment; keep it off the game thread
+                        try { setTimeout(() => { try { installForceJoinLookupHooks(); } catch(_) {} }, 0); } catch(_) {}
                     }
                 } catch (e) { console.error("[ForceJoin] arm: " + e); }
             }
@@ -25375,6 +25530,50 @@ function installForceJoinHooks() {
         };
         console.log("[ForceJoin] RoomJoinComputerProgram.OnSubmitCommand hooked");
     } catch (e) { console.error("[ForceJoin] OnSubmitCommand hook failed: " + e); }
+}
+
+// The room PC asks a room-lookup helper for its answer and awaits the Task it returns.
+// Hooking that helper (instead of only the parser behind it) means the game never gets
+// to see a rejected answer at all: it awaits a Task that already holds an open room.
+let forceJoinLookupHooksDone = false;
+function installForceJoinLookupHooks() {
+    if (forceJoinLookupHooksDone) return;
+    forceJoinLookupHooksDone = true;
+    let hooked = 0;
+    try {
+        const image = Il2Cpp.domain.assembly("AnimalCompany").image;
+        for (const klass of image.classes) {
+            let methods: any[] = [];
+            try { methods = klass.methods; } catch(_) { continue; }
+            for (const method of methods) {
+                try {
+                    if (method.isGeneric) continue;
+                    const count = method.parameterCount;
+                    if (count < 2 || count > 3) continue;
+                    const name = String(method.name ?? "");
+                    if (name.toLowerCase().indexOf("room") < 0) continue;
+                    const ret = String(method.returnType?.name ?? "");
+                    if (ret.indexOf("Task") < 0) continue;
+                    if (ret.indexOf("PrivateRoomCommonResponse") < 0) continue;
+                    if (method.returnType.name.indexOf("Nullable") >= 0) continue;
+                    method.implementation = function () {
+                        const args = Array.prototype.slice.call(arguments);
+                        if (!forceJoinActive()) return invokeInstance(method, this, ...args);
+                        try {
+                            const task = forceJoinTask();
+                            console.log("[ForceJoin] forged lookup answer for " + forceJoinCode + " (" + name + ")");
+                            return task;
+                        } catch (e) {
+                            console.error("[ForceJoin] lookup forge failed (" + name + "): " + e);
+                            return invokeInstance(method, this, ...args);
+                        }
+                    };
+                    hooked++;
+                } catch(_) {}
+            }
+        }
+    } catch (e) { console.error("[ForceJoin] lookup scan failed: " + e); }
+    console.log("[ForceJoin] lookup hooks installed — " + hooked + " room lookup method(s)");
 }
 
 console.log([
