@@ -4527,6 +4527,35 @@ const FusionRuntime = Il2Cpp.domain.assembly("Fusion.Runtime").image;
         if (requiresReload && !isOld) reloadMenu();
     }
 
+    // Info feed drawn above the Disconnect button: every mod you flip leaves a line here
+    // (name + its tooltip) so you can see what you just turned on without opening logcat.
+    let menuToasts: { text: string; until: number }[] = [];
+    const MENU_TOAST_MAX = 2;
+    const MENU_TOAST_SECONDS = 8;
+    function pushMenuToast(text: string, seconds: number = MENU_TOAST_SECONDS): void {
+        const clean = String(text ?? "").trim();
+        if (!clean) return;
+        try {
+            menuToasts = menuToasts.filter(t => t && t.text !== clean);
+            menuToasts.push({ text: clean, until: (time ?? 0) + seconds });
+            while (menuToasts.length > MENU_TOAST_MAX) menuToasts.shift();
+        } catch(_) {}
+    }
+    // called from the frame loop: drops expired lines and rebuilds the menu once so they
+    // actually disappear (the menu is only rebuilt on interaction otherwise)
+    let menuToastRenderedCount: number = 0;
+    function updateMenuToasts(): void {
+        try {
+            const now = time ?? 0;
+            const alive = menuToasts.filter(t => t && t.until > now);
+            const droppedAny = alive.length !== menuToasts.length;
+            menuToasts = alive;
+            if (droppedAny && menu != null && !menu.isNull?.()) {
+                if (alive.length !== menuToastRenderedCount) reloadMenu();
+            }
+        } catch(_) {}
+    }
+
     
 
 function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVector, primitiveType: number = 3, colorArr: [number, number, number, number] = [1, 1, 1, 1], parent = null, enableCollider: boolean = false) {
@@ -5310,6 +5339,35 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         }
         return false;
     }
+    // Draws the mod info feed above the Disconnect button (row 0 nearest to it).
+    function tryMenuToasts(textRootObject: any): void {
+        try {
+            if (!menuToasts || menuToasts.length === 0) { menuToastRenderedCount = 0; return; }
+            const now = time ?? 0;
+            const live = menuToasts.filter(t => t && t.until > now);
+            menuToastRenderedCount = live.length;
+            if (live.length === 0) return;
+            const startZ = 0.281;      // just clears the Disconnect button's top edge (0.265)
+            const stepZ = 0.041;       // upward, so the newest line sits closest to it
+            for (let i = 0; i < live.length; i++) {
+                const toast = live[live.length - 1 - i];   // newest closest to the button
+                const row = createObject([0.1, 0, startZ + (i * stepZ)], identityQuaternion, [0.09, 0.9, 0.038], 3, [0, 0, 0, 0], getTransform(menu));
+                try { row.method("set_name").invoke(Il2Cpp.string("MenuToast" + i)); } catch(_) {}
+                try { Destroy(getComponent(row, Collider)); } catch(_) {}
+                const label = shortenToast(toast.text);
+                renderMenuText(textRootObject, row, label, textColor, [0.501, 0, 0], [0.82, 0.052]);
+            }
+        } catch(e) {
+            console.error("[Toasts] render: " + e);
+        }
+    }
+
+    function shortenToast(text: string): string {
+        const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+        const max = 46;
+        return clean.length > max ? (clean.slice(0, max - 1) + "…") : clean;
+    }
+
     function renderMenu() {
         applyMenuStructurePatches();
         try { refreshSearchMenu(); } catch(_) {}
@@ -5336,6 +5394,9 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         renderMenuText(textRootObject, disconnectButton, "Disconnect", textColor, [0.501, 0, 0], [0.82, 0.095]);
         if (time > notifactionResetTime) currentNotification = "";
         renderMenuText(textRootObject, disconnectButton, currentNotification, textColor, [0.501, 0, 0.88], [0.74, 0.13]);
+
+        // Mod info feed, newest at the bottom, sitting just above the Disconnect button
+        tryMenuToasts(textRootObject);
 
         const returnButton = createObject([0.1, -0.175, -0.225], identityQuaternion, [0.09, 0.09, 0.09], 3, buttonColor, getTransform(menu));
         returnButton.method("set_name").invoke(Il2Cpp.string("@GlobalReturn"));
@@ -24328,9 +24389,11 @@ new ButtonInfo({
                             button.enabled = !button.enabled;
                             reloadMenu();
                             if (button.enabled) {
+                                pushMenuToast("[ON] " + button.buttonText + (button.toolTip ? " — " + button.toolTip : ""));
                                 if (button.toolTip) sendNotification("[ENABLE] " + button.toolTip, false);
                                 try { button.enableMethod?.(); } catch(e) { button.enabled = false; console.error(`[Toggle Enable] ${button.buttonText}:`, e); }
                             } else {
+                                pushMenuToast("[OFF] " + button.buttonText);
                                 if (button.toolTip) sendNotification("[DISABLE] " + button.toolTip, false);
                                 try { button.disableMethod?.(); } catch(e) { console.error(`[Toggle Disable] ${button.buttonText}:`, e); }
                             }
@@ -24700,6 +24763,7 @@ new ButtonInfo({
 
         if ((righthand && rightSecondary) || (!righthand && leftSecondary)) {
             if (currentNotification != "" && time > notifactionResetTime) reloadMenu();
+            updateMenuToasts();
             if (menu == null) renderMenu();
             else recenterMenu();
         } else {
