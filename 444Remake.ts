@@ -4794,44 +4794,104 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         } catch(_) {}
         return false;
     }
+    // The real dev menu is the player watch's DevPanel side menu, not mapMachine.useDevMode:
+    //   PlayerState.watch (PlayerWatchState) -> sideMenu = 4 (DevPanel), devMenuActiveTab
+    //   actions: SetUseDevModeAction(bool), SetPlayerWatchSideMenuAction(SideMenu),
+    //            SetPlayerWatchDevMenuActiveTabAction(int) — all queued through App.ExecuteAction
+    // and the panel itself is shown by PlayerWatchDevMenuMediator.DebugToggleDevMenu().
+    function acMakeStatePrimitiveValue(primitive: any, value: any): any {
+        if (!primitive || primitive.isNull?.()) return false;
+        try { primitive.method("set_value").invoke(value); return true; } catch(_) {}
+        try { primitive.field("_value").value = value; return true; } catch(_) {}
+        try { primitive.field("value").value = value; return true; } catch(_) {}
+        return false;
+    }
+
+    function acExecuteGameAction(action: any): boolean {
+        try {
+            if (!action || action.isNull?.()) return false;
+            const AppClass = AssemblyCSharp.class("AnimalCompany.App");
+            const arr = Il2Cpp.array(AssemblyCSharp.class("AnimalCompany.BaseAction"), 1);
+            arr.elements.set(0, action.handle);
+            for (const name of ["ExecuteAction", "ExecuteActionSilently", "ScheduleAction"]) {
+                try { AppClass.method(name, 1).invoke(arr); return true; } catch(_) {}
+            }
+        } catch(_) {}
+        return false;
+    }
+
+    let devForceOneShotDone: boolean = false;
+
     function tryForceDeveloperMode(): void {
         try {
             const AppClass = AssemblyCSharp.class("AnimalCompany.App");
             const appState = AppClass.method("get_state").invoke();
             if (!appState || appState.isNull?.()) return;
+
+            // 1) the account flag every dev check reads
             try {
                 const userState = appState.method("get_user").invoke();
                 if (userState && !userState.isNull?.()) {
                     try { userState.field("_isDeveloper").value = true; } catch(_) {}
                     try { userState.field("isDeveloper").value = true; } catch(_) {}
                     tryCallNames(userState, ["set_isDeveloper"], 1, true);
+                    try {
+                        const flag = userState.method("get_isDeveloper").invoke();
+                        acMakeStatePrimitiveValue(flag, true);
+                    } catch(_) {}
                 }
             } catch(_) {}
+
+            // 2) the map machine's dev toggle (gates the map's dev areas)
             try {
                 const mapMachine = appState.method("get_mapMachine").invoke();
                 if (mapMachine && !mapMachine.isNull?.()) {
-                    try {
-                        const useDevMode = mapMachine.method("get_useDevMode").invoke();
-                        if (useDevMode && !useDevMode.isNull?.()) {
-                            try { useDevMode.method("set_value").invoke(true); } catch(_) {}
-                            try { useDevMode.field("_value").value = true; } catch(_) {}
-                            try { useDevMode.field("value").value = true; } catch(_) {}
-                        }
-                    } catch(_) {}
+                    try { acMakeStatePrimitiveValue(mapMachine.method("get_useDevMode").invoke(), true); } catch(_) {}
                     try { mapMachine.field("_useDevMode").value = true; } catch(_) {}
                     tryCallNames(mapMachine, ["set_useDevMode"], 1, true);
-                    tryCallNames(mapMachine, ["RefreshDevMode", "Reload", "RefreshButtons", "UpdateButtons", "OpenDevMenu", "OpenDevPanel"], 0);
+                    tryCallNames(mapMachine, ["RefreshDevMode", "Reload", "RefreshButtons", "UpdateButtons"], 0);
                 }
             } catch(_) {}
-            // the watch dev menu lives on PlayerWatchDevMenuMediator
-            try {
-                if (PlayerWatchDevMenuMediatorClass) {
-                    const mediator = Object.method("FindObjectOfType", 1).inflate(PlayerWatchDevMenuMediatorClass).invoke();
-                    if (mediator && !mediator.isNull?.()) {
-                        tryCallNames(mediator, ["DebugToggleDevMenu", "DebugToggleSettingsMenu"], 0);
+
+            // 3) the watch dev panel itself — this is the menu with the item spawn buttons
+            //    (opened once, below: reopening every frame would fight the player)
+            // 4) queued game actions + the mediator toggle are one-shot as well
+            if (!devForceOneShotDone) {
+                try {
+                    const playerState = appState.method("get_player").invoke();
+                    const watch = playerState.method("get_watch").invoke();
+                    if (watch && !watch.isNull?.()) {
+                        try { acMakeStatePrimitiveValue(watch.method("get_sideMenu").invoke(), 4); } catch(_) {}
+                        try { acMakeStatePrimitiveValue(watch.method("get_devMenuActiveTab").invoke(), 0); } catch(_) {}
+                        try { watch.field("_sideMenu").value = 4; } catch(_) {}
                     }
-                }
-            } catch(_) {}
+                } catch(_) {}
+
+                try {
+                    const setDevMode = AssemblyCSharp.class("AnimalCompany.SetUseDevModeAction");
+                    const action = setDevMode.alloc();
+                    try { action.method(".ctor", 1).invoke(true); } catch(_) {}
+                    acExecuteGameAction(action);
+                } catch(_) {}
+                try {
+                    const setSideMenu = AssemblyCSharp.class("AnimalCompany.SetPlayerWatchSideMenuAction");
+                    const action = setSideMenu.alloc();
+                    try { action.method(".ctor", 1).invoke(4); } catch(_) {}
+                    acExecuteGameAction(action);
+                } catch(_) {}
+
+                // its toggle is what the game's own dev-menu binding calls, so it builds
+                // the views (items / player / server tabs) as well as showing them
+                let opened = false;
+                try {
+                    if (PlayerWatchDevMenuMediatorClass) {
+                        const mediator = Object.method("FindObjectOfType", 1).inflate(PlayerWatchDevMenuMediatorClass).invoke();
+                        if (mediator && !mediator.isNull?.()) opened = !!tryCallNames(mediator, ["DebugToggleDevMenu"], 0);
+                    }
+                } catch(_) {}
+                devForceOneShotDone = true;
+                console.log("[DevMode] forced (panel " + (opened ? "toggled" : "not toggled") + ")");
+            }
         } catch(_) {}
     }
     function spawnHeldItemDuplicateForPlayer(player: any, forwardSpeed: number = 14.0): boolean {
@@ -14209,51 +14269,28 @@ new ButtonInfo({
                 isTogglable: false,
                 method: () => {
                     try {
-                        const AppClass = AssemblyCSharp.class("AnimalCompany.App");
-                        const appState = AppClass.method("get_state").invoke();
-                        if (!appState || appState.isNull()) { sendNotification("No app state", false); return; }
-
-                        
-                        
-                        try {
-                            const userState = appState.method("get_user").invoke();
-                            if (userState && !userState.isNull()) {
-                                tryCallNames(userState, ["set_isDeveloper", "SetIsDeveloper", "SetDeveloper"], 1, true);
-                                try { userState.field("_isDeveloper").value = true; } catch(_) {}
-                                try { userState.field("isDeveloper").value = true; } catch(_) {}
-                            }
-                        } catch(e) { console.error("[GiveDev] isDeveloper:", e); }
-
-                        
-                        
-                        try {
-                            const mapMachine = appState.method("get_mapMachine").invoke();
-                            if (mapMachine && !mapMachine.isNull()) {
-                                tryCallNames(mapMachine, ["set_useDevMode", "SetUseDevMode", "EnableDevMode"], 1, true);
-                                try { mapMachine.field("_useDevMode").value = true; } catch(_) {}
-                                try { mapMachine.field("useDevMode").value = true; } catch(_) {}
-                                try { mapMachine.field("devMode").value = true; } catch(_) {}
-                            }
-                        } catch(e) { console.error("[GiveDev] useDevMode:", e); }
-
-                        sendNotification("Dev mode enabled!", false);
-                    } catch(e) { sendNotification("Give Dev: " + e, false); console.error("[GiveDev]", e); }
+                        devForceOneShotDone = false;
+                        tryForceDeveloperMode();
+                        sendNotification("Dev mode on — open your watch (side menu shows Dev Panel)", false, 4);
+                    } catch(e) { sendNotification("Dev Mode: " + e, false); console.error("[DevMode]", e); }
                 },
-                toolTip: ""
+                toolTip: "Sets isDeveloper, turns on dev mode and opens the watch's Dev Panel (item spawner)."
             }),
             new ButtonInfo({
                 buttonText: "Force Dev Mode",
                 enableMethod: () => {
                     forceDevModeEnabled = true;
+                    devForceOneShotDone = false;
                     tryForceDeveloperMode();
                     sendNotification("Force Dev Mode ON", false);
                 },
                 disableMethod: () => {
                     forceDevModeEnabled = false;
+                    devForceOneShotDone = false;
                     sendNotification("Force Dev Mode OFF", false);
                 },
                 isTogglable: true,
-                toolTip: ""
+                toolTip: "Keeps you flagged as a developer and keeps the watch's Dev Panel available."
             }),
             new ButtonInfo({
                 buttonText: "Dump Menu TXT",
