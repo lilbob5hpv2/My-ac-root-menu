@@ -5302,9 +5302,6 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                 pageBtns.forEach((buttonData, i) => {
                     renderMenuButtonObj(textRootObject, buttonData, [0.105, 0, searchRowZ(1 + i)], [0.09, 0.9, 0.08], [0.82, 0.095]);
                 });
-                if (pageBtns.length === 0) {
-                    renderMenuText(textRootObject, menuBackground, "No matches for \"" + searchQuery.trim() + "\"", textColor, [0.501, 0, searchRowZ(2)], [0.6, 0.09]);
-                }
                 renderMenuButtonObj(textRootObject, searchClearBtn, [0.105, 0, searchRowZ(7)], [0.09, 0.9, 0.08], [0.82, 0.095]);
                 return true;
             }
@@ -24193,7 +24190,10 @@ new ButtonInfo({
         }
         const typed = searchQuery.trim();
         const shown = typed.length > 22 ? ("…" + typed.slice(-21)) : typed;
-        const label = "Search: " + (shown.length ? shown : (searchKeyboardOpen ? "|" : "(tap to type)"));
+        const noMatches = typed !== "" && !searchKeyboardOpen && searchResultsCache.list.length === 0;
+        const label = typed.length === 0
+            ? ("Search: " + (searchKeyboardOpen ? "|" : "(tap to type)"))
+            : ((noMatches ? "No match: " : "Search: ") + shown);
         if (searchDisplayBtn.buttonText !== label) searchDisplayBtn.buttonText = label;
         const keysLabel = searchKeyboardOpen ? "Hide" : "Keys";
         if (searchKeysBtn && searchKeysBtn.buttonText !== keysLabel) searchKeysBtn.buttonText = keysLabel;
