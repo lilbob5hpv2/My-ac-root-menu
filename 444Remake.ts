@@ -1721,6 +1721,84 @@ let noRecoil = false;
 let noShotgunCooldown = false;
 let rapidFireEnabled = false;
 let rapidFirePulseDelay = 0;
+const RAPID_FIRE_INTERVAL = 0.02;      // 50 shots/s per hand; the old 0.05 was the ceiling
+let rapidFireBuffRefreshAt = 0;
+
+// Rapid fire used to re-resolve ~20 things *by name* through il2cpp every frame
+// (held.field("_triggerUseCooldown"), tryMethodName(held.class, ["HandleSecondaryUse", …])
+// twice, plus a 3× secondary loop and a gun-buff pass per shot). Those name lookups are
+// native metadata walks, so holding the trigger pegged the thread and the game stuttered.
+// Everything here is resolved once per item class and cached; a shot is now a handful of
+// cached writes instead of dozens of lookups.
+const rapidFireClassCache: Map<string, any> = new Map();
+function rapidFireProfile(held: any): any {
+    const key = String(held?.class?.type?.name ?? "?");
+    const cached = rapidFireClassCache.get(key);
+    if (cached) return cached;
+    const profile: any = {
+        zeroFloats: [], maxInts: [], forceTrue: [],
+        secondaryNoArg: [], secondaryBool: [], trigger: null
+    };
+    try {
+        const klasses: any[] = [];
+        try { for (const k of held.class.hierarchy()) klasses.push(k); } catch(_) { klasses.push(held.class); }
+        for (const klass of klasses) {
+            try {
+                for (const f of klass.fields) {
+                    if (f.isStatic) continue;
+                    const name = String(f.name ?? "").toLowerCase();
+                    const typeName = String(f.type?.name ?? "");
+                    if (name.indexOf("cooldown") >= 0 || name.indexOf("reloadtimer") >= 0 || name.indexOf("usesinced") >= 0) {
+                        if (typeName === "System.Single") profile.zeroFloats.push(f);
+                    } else if (name.indexOf("hammercocked") >= 0 || name.indexOf("iscocked") >= 0) {
+                        if (typeName === "System.Boolean") profile.forceTrue.push(f);
+                    } else if (name.indexOf("ammoloaded") >= 0 || name.indexOf("ammoleft") >= 0) {
+                        if (typeName === "System.Int32") profile.maxInts.push(f);
+                    }
+                }
+            } catch(_) {}
+            try {
+                for (const m of klass.methods) {
+                    if (m.isStatic) continue;
+                    const name = String(m.name ?? "");
+                    if (m.parameterCount === 0 && (name === "HandleTriggerUse" || name === "HandlePrimaryUse" || name === "HandleTrigger")) {
+                        if (!profile.trigger) profile.trigger = m;
+                        continue;
+                    }
+                    if (!/^(HandleSecondaryUse|HandleGripUse|CockHammer|PullBackHammer|HandleSecondaryButton|OnSecondaryButtonDown|OnSecondaryButtonUp|OnSecondaryUseDown|OnSecondaryUseUp)$/.test(name)) continue;
+                    if (m.parameterCount === 0) profile.secondaryNoArg.push(m);
+                    else if (m.parameterCount === 1) profile.secondaryBool.push(m);
+                }
+            } catch(_) {}
+        }
+    } catch(_) {}
+    rapidFireClassCache.set(key, profile);
+    return profile;
+}
+
+// cached hammer/cooldown/ammo writes — no name lookups at all
+function rapidFireForceFields(held: any, withAmmo: boolean): void {
+    const profile = rapidFireProfile(held);
+    for (const f of profile.zeroFloats) { try { f.bind(held).value = 0.0; } catch(_) {} }
+    for (const f of profile.forceTrue) { try { f.bind(held).value = true; } catch(_) {} }
+    if (withAmmo) for (const f of profile.maxInts) { try { f.bind(held).value = 255; } catch(_) {} }
+}
+
+function rapidFireSecondaryPulse(held: any): void {
+    const profile = rapidFireProfile(held);
+    for (const m of profile.secondaryNoArg) { try { invokeInstance(m, held); } catch(_) {} }
+    for (const m of profile.secondaryBool) {
+        try { invokeInstance(m, held, true); } catch(_) {}
+        try { invokeInstance(m, held, false); } catch(_) {}
+    }
+}
+
+function rapidFireTrigger(held: any): boolean {
+    const profile = rapidFireProfile(held);
+    if (profile.trigger) { try { invokeInstance(profile.trigger, held); return true; } catch(_) {} }
+    try { held.method("HandleTriggerUse").invoke(); return true; } catch(_) {}
+    return false;
+}
 let infDamage = false;
 let launchAxisCache: Map<string, string> = new Map();
 let ejectDupeAmount = 2;
@@ -4864,6 +4942,7 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
                     try { userState.field("_isDeveloper").value = true; } catch(_) {}
                     try { userState.field("isDeveloper").value = true; } catch(_) {}
                     tryCallNames(userState, ["set_isDeveloper"], 1, true);
+                    try { userState.field("<isDeveloper>k__BackingField").value = true; } catch(_) {}
                     try {
                         const flag = userState.method("get_isDeveloper").invoke();
                         acMakeStatePrimitiveValue(flag, true);
@@ -4923,6 +5002,35 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
             }
         } catch(_) {}
     }
+    // Dev mode is meant to just be on: isDeveloper is already forced true by the
+    // UserState.get_isDeveloper hook (installed at load, before the game builds any UI),
+    // so the dev menu exists at all, and these calls put the watch on its Dev Panel.
+    // Re-asserted on every join, because the account state is replaced per session.
+    function devModeAutoStart(): void {
+        try {
+            devForceOneShotDone = false;
+            forceDevModeEnabled = true;
+            tryForceDeveloperMode();
+            try {
+                const joined = AssemblyCSharp.class("AnimalCompany.JoinedRoomAction").method("Execute", 1);
+                joined.implementation = function (state) {
+                    const result = invokeInstance(joined, this, state);
+                    try {
+                        devForceOneShotDone = false;
+                        tryForceDeveloperMode();
+                    } catch(_) {}
+                    return result;
+                };
+                console.log("[DevMode] auto — re-applied on every room join");
+            } catch(e) { console.error("[DevMode] JoinedRoomAction hook: " + e); }
+            console.log("[DevMode] auto — on by default");
+            try {
+                const toggle = getIndex("Force Dev Mode");
+                if (toggle) toggle.enabled = true;
+            } catch(_) {}
+        } catch(e) { console.error("[DevMode] auto start: " + e); }
+    }
+
     function spawnHeldItemDuplicateForPlayer(player: any, forwardSpeed: number = 14.0): boolean {
         try {
             if (!player || player.isNull?.()) return false;
@@ -14156,43 +14264,26 @@ new ButtonInfo({
               }
             };
             const pulseRevolverSecondary = (held: any) => {
-              try {
-                pulseMethod(held, ["HandleSecondaryUse", "HandleGripUse", "CockHammer", "PullBackHammer"], 0);
-                pulseMethod(held, ["HandleSecondaryButton", "HandleSecondaryUse", "HandleGripUse", "CockHammer", "PullBackHammer"], 1, true);
-                pulseMethod(held, ["HandleSecondaryButton", "HandleSecondaryUse", "HandleGripUse"], 1, false);
-                pulseMethod(held, ["OnSecondaryButtonDown", "OnSecondaryUseDown"], 0);
-                pulseMethod(held, ["OnSecondaryButtonUp", "OnSecondaryUseUp"], 0);
-              } catch(_) {}
+              try { rapidFireSecondaryPulse(held); } catch(_) {}
             };
             const fireHeldRapid = (held: any, pressed: boolean) => {
               if (!held || !pressed) return;
               if (time <= rapidFirePulseDelay) return;
-              rapidFirePulseDelay = time + 0.05;
+              rapidFirePulseDelay = time + RAPID_FIRE_INTERVAL;
               try {
                 const heldClassName = String(held.class?.type?.name ?? "").toLowerCase();
-                try { applyGunBuffsToGrabbable(held, false); } catch(_) {}
+                if (time >= rapidFireBuffRefreshAt) {
+                  rapidFireBuffRefreshAt = time + 1.0;
+                  try { applyGunBuffsToGrabbable(held, false); } catch(_) {}
+                }
                 if (heldClassName.indexOf("revolver") >= 0) {
-                  try { held.field("_isHammerCocked").value = true; } catch(_) {}
-                  try { held.field("isHammerCocked").value = true; } catch(_) {}
-                  try { held.field("_ammoLoaded").value = 255; } catch(_) {}
-                  try { held.field("ammoLoaded").value = 255; } catch(_) {}
-                  try { held.field("_reloadTimer").value = 0.0; } catch(_) {}
-                  try { held.field("_triggerUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.field("_secondaryUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.field("_hammerPullbackAmount").value = 1.0; } catch(_) {}
-                  try { held.method("set_isHammerCocked").invoke(true); } catch(_) {}
+                  rapidFireForceFields(held, true);
                   pulseRevolverSecondary(held);
                 }
-                try { held.method("HandleTriggerUse").invoke(); } catch(_) {}
+                rapidFireTrigger(held);
                 if (heldClassName.indexOf("revolver") >= 0) {
-                  try { held.field("_triggerUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.field("_secondaryUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.method("set_isHammerCocked").invoke(true); } catch(_) {}
-                  for (let i = 0; i < 3; i++) {
-                    tryCallNames(held, ["OnBButtonDown", "HandleBButtonDown", "PressBButton"], 0);
-                    tryCallNames(held, ["HandleBButton", "HandleSecondaryButton", "HandleSecondaryUse"], 1, true);
-                    tryCallNames(held, ["HandleBButton", "HandleSecondaryButton", "HandleSecondaryUse"], 1, false);
-                  }
+                  rapidFireForceFields(held, false);
+                  tryCallNames(held, ["OnBButtonDown", "HandleBButtonDown", "PressBButton"], 0);
                   pulseRevolverSecondary(held);
                 }
               } catch(_) {}
@@ -21775,43 +21866,26 @@ new ButtonInfo({
               }
             };
             const pulseRevolverSecondary = (held: any) => {
-              try {
-                pulseMethod(held, ["HandleSecondaryUse", "HandleGripUse", "CockHammer", "PullBackHammer"], 0);
-                pulseMethod(held, ["HandleSecondaryButton", "HandleSecondaryUse", "HandleGripUse", "CockHammer", "PullBackHammer"], 1, true);
-                pulseMethod(held, ["HandleSecondaryButton", "HandleSecondaryUse", "HandleGripUse"], 1, false);
-                pulseMethod(held, ["OnSecondaryButtonDown", "OnSecondaryUseDown"], 0);
-                pulseMethod(held, ["OnSecondaryButtonUp", "OnSecondaryUseUp"], 0);
-              } catch(_) {}
+              try { rapidFireSecondaryPulse(held); } catch(_) {}
             };
             const fireHeldRapid = (held: any, pressed: boolean) => {
               if (!held || !pressed) return;
               if (time <= rapidFirePulseDelay) return;
-              rapidFirePulseDelay = time + 0.05;
+              rapidFirePulseDelay = time + RAPID_FIRE_INTERVAL;
               try {
                 const heldClassName = String(held.class?.type?.name ?? "").toLowerCase();
-                try { applyGunBuffsToGrabbable(held, false); } catch(_) {}
+                if (time >= rapidFireBuffRefreshAt) {
+                  rapidFireBuffRefreshAt = time + 1.0;
+                  try { applyGunBuffsToGrabbable(held, false); } catch(_) {}
+                }
                 if (heldClassName.indexOf("revolver") >= 0) {
-                  try { held.field("_isHammerCocked").value = true; } catch(_) {}
-                  try { held.field("isHammerCocked").value = true; } catch(_) {}
-                  try { held.field("_ammoLoaded").value = 255; } catch(_) {}
-                  try { held.field("ammoLoaded").value = 255; } catch(_) {}
-                  try { held.field("_reloadTimer").value = 0.0; } catch(_) {}
-                  try { held.field("_triggerUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.field("_secondaryUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.field("_hammerPullbackAmount").value = 1.0; } catch(_) {}
-                  try { held.method("set_isHammerCocked").invoke(true); } catch(_) {}
+                  rapidFireForceFields(held, true);
                   pulseRevolverSecondary(held);
                 }
-                try { held.method("HandleTriggerUse").invoke(); } catch(_) {}
+                rapidFireTrigger(held);
                 if (heldClassName.indexOf("revolver") >= 0) {
-                  try { held.field("_triggerUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.field("_secondaryUseCooldown").value = 0.0; } catch(_) {}
-                  try { held.method("set_isHammerCocked").invoke(true); } catch(_) {}
-                  for (let i = 0; i < 3; i++) {
-                    tryCallNames(held, ["OnBButtonDown", "HandleBButtonDown", "PressBButton"], 0);
-                    tryCallNames(held, ["HandleBButton", "HandleSecondaryButton", "HandleSecondaryUse"], 1, true);
-                    tryCallNames(held, ["HandleBButton", "HandleSecondaryButton", "HandleSecondaryUse"], 1, false);
-                  }
+                  rapidFireForceFields(held, false);
+                  tryCallNames(held, ["OnBButtonDown", "HandleBButtonDown", "PressBButton"], 0);
                   pulseRevolverSecondary(held);
                 }
               } catch(_) {}
@@ -25391,6 +25465,7 @@ function blockrpc() {
  ArenaItemKilla();
  blockrpc();
  installForceJoinHooks();
+ devModeAutoStart();
 
 let infHealthEnabled = false;
 const infHealthHook = NetPlayer.method("get_maxHealth");
