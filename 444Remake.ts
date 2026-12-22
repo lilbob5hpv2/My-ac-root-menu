@@ -5411,11 +5411,12 @@ function createObject(pos = zeroVector, rot = identityQuaternion, scale = oneVec
         renderMenuButtonObj(textRootObject, searchDisplayBtn, [0.105, 0, SEARCH_BAR_Z], [0.09, 0.9, 0.065], [0.82, 0.08], 0.05);
     }
     function renderSearchKeyboard(textRootObject: any) {
+        // the usual keyboard layout: number row on top, then the staggered QWERTY rows
         const rows: { keys: string; offset: number }[] = [
+            { keys: "1234567890", offset: 0 },
             { keys: "qwertyuiop", offset: 0 },
             { keys: "asdfghjkl", offset: 0.5 },
-            { keys: "zxcvbnm", offset: 1.5 },
-            { keys: "1234567890", offset: 0 }
+            { keys: "zxcvbnm", offset: 1.5 }
         ];
         rows.forEach((row, r) => {
             for (let c = 0; c < row.keys.length; c++) {
@@ -26168,6 +26169,7 @@ function installForceJoinLookupHooks() {
     if (hooked === 0) console.warn("[ForceJoin] no room lookup method found — the parser hook is the only path");
 }
 
+console.log("[444] 444Remake v" + version + " (GitHub release v" + version + ")");
 console.log([
     "===============================================================",
     "██╗  ██╗ ██╗  ██╗ ██╗  ██╗",
