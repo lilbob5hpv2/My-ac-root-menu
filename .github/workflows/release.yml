@@ -1,0 +1,56 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "444Remake.ts"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read menu version
+        id: v
+        run: |
+          VER=$(grep -oP 'const version = "\K[^"]+' 444Remake.ts | head -1)
+          if [ -z "$VER" ]; then
+            echo "no version string found in 444Remake.ts"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Menu version: $VER"
+      - name: Check whether v${{ steps.v.outputs.version }} is already released
+        id: t
+        run: |
+          if git ls-remote --tags origin "refs/tags/v${{ steps.v.outputs.version }}" | grep -q .; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v${{ steps.v.outputs.version }} already has a release — skipping"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create the release and attach the menu script
+        if: steps.t.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE=$(git log -1 --format=%s)
+          NOTES=$(git log -1 --format=%b)
+          if [ -z "$NOTES" ]; then NOTES="$TITLE"; fi
+          cat > notes.md <<EOF
+          $NOTES
+
+          ---
+          Build: v${{ steps.v.outputs.version }} from commit ${{ github.sha }}.
+          Load 444Remake.ts in Frida (with frida-il2cpp-bridge) — the asset below is the script itself.
+          EOF
+          gh release create "v${{ steps.v.outputs.version }}" 444Remake.ts \
+            --target "${{ github.sha }}" \
+            --title "v${{ steps.v.outputs.version }} — $TITLE" \
+            --notes-file notes.md

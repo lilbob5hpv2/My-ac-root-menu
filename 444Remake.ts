@@ -1647,7 +1647,7 @@ const VisualEffectAssetTypes: any = {};
 for (const [name, id] of VisualEffectAssetEntries) VisualEffectAssetTypes[name] = id;
 const VFXTypes: any = { ...NetworkVFXTypes, ...VisualEffectAssetTypes };
 const RPEARN_VFX_ENTRY: ClientVfxEntry = { label: "RPEarn", className: "AnimalCompany.VFX.RPEarn" };
-const version = "1.0.1";
+const version = "1.1.0";
 const menuName = "444 Mods"
 
 let menu = null;
@@ -25845,11 +25845,51 @@ function forceJoinAliasValue(value: any): any {
 let forceJoinFromResult: any = null;
 function forceJoinTask(): any {
     const ResponseClass = AssemblyCSharp.class("AnimalCompany.API.AnimalCompanyAPI.PrivateRoomCommonResponse");
-    if (!forceJoinFromResult) {
-        const TaskClass = Il2Cpp.corlib.class("System.Threading.Tasks.Task");
-        forceJoinFromResult = TaskClass.method("FromResult").inflate(ResponseClass);
-    }
-    return forceJoinFromResult.invoke(forceJoinMakeResponse());
+    // 1) Task.FromResult<T>(value) called directly — works when the inflated
+    //    parameter resolves to the struct itself
+    try {
+        if (!forceJoinFromResult) {
+            const TaskClass = Il2Cpp.corlib.class("System.Threading.Tasks.Task");
+            forceJoinFromResult = TaskClass.method("FromResult").inflate(ResponseClass);
+        }
+        const task = forceJoinFromResult.invoke(forceJoinMakeResponse());
+        if (task && !task.isNull?.()) return task;
+    } catch (e) { console.error("[ForceJoin] Task.FromResult direct: " + e); }
+    // 2) Task.FromResult<T>(value) through reflection — the runtime boxes the
+    //    struct for MethodInfo.Invoke, so the generic parameter can't mis-marshal
+    try {
+        if (!forceJoinFromResult) {
+            const TaskClass = Il2Cpp.corlib.class("System.Threading.Tasks.Task");
+            forceJoinFromResult = TaskClass.method("FromResult").inflate(ResponseClass);
+        }
+        const MethodInfoCls = Il2Cpp.corlib.class("System.Reflection.MethodInfo");
+        const invokeMethod = MethodInfoCls.method("Invoke", 2);
+        const boxed = forceJoinBoxedResponse();
+        if (boxed) {
+            const args = Il2Cpp.array(Il2Cpp.corlib.class("System.Object"), 1);
+            args.elements.set(0, boxed.handle);
+            const task = invokeInstance(invokeMethod, forceJoinFromResult.object, NULL, args);
+            if (task && !task.isNull?.()) return task;
+        }
+    } catch (e) { console.error("[ForceJoin] Task.FromResult reflection: " + e); }
+    throw new Error("could not create Task<PrivateRoomCommonResponse>");
+}
+
+// Boxes the forged response struct into a managed object (reflection callers
+// take it as object, so the struct is boxed instead of passed by value).
+function forceJoinBoxedResponse(): any {
+    try {
+        forceJoinMakeResponse();
+        const vt = forceJoinKeep && forceJoinKeep.length > 0 ? forceJoinKeep[0] : null;
+        if (vt && vt.box) {
+            const boxed = vt.box();
+            if (boxed && !boxed.isNull?.()) {
+                try { forceJoinKeep.push(boxed); } catch(_) {}
+                return boxed;
+            }
+        }
+    } catch (e) { console.error("[ForceJoin] box response: " + e); }
+    return null;
 }
 
 function installForceJoinHooks() {
@@ -25930,6 +25970,15 @@ function installForceJoinHooks() {
                         sendNotification("[Force Join] " + code, false);
                         // the lookup hook scan takes a moment; keep it off the game thread
                         try { setTimeout(() => { try { installForceJoinLookupHooks(); } catch(_) {} }, 0); } catch(_) {}
+                        // 1) the game's own join command: NetworkSessionManager.Connect
+                        //    builds a ConnectToSessionCommand (Runner.StartGame with the
+                        //    session name = the typed code), no private-room lookup at all
+                        if (forceJoinConnect(code)) {
+                            try { this.field("_joinMessage").value = Il2Cpp.string("Joining " + code + "..."); } catch(_) {}
+                            try { this.method("UpdateScreenOutput", 1).invoke(Il2Cpp.string("Joining " + code + "...")); } catch(_) {}
+                            return;
+                        }
+                        // 2) otherwise hand NetworkManager the target room state directly
                         if (forceJoinSetTargetRoom(code)) {
                             try { this.field("_joinMessage").value = Il2Cpp.string("Joining " + code + "..."); } catch(_) {}
                             try { this.method("UpdateScreenOutput", 1).invoke(Il2Cpp.string("Joining " + code + "...")); } catch(_) {}
@@ -25949,6 +25998,60 @@ function forceJoinStatePrimitiveValue(primitive: any): any {
     try { return primitive.method("get_value").invoke(); } catch(_) {}
     try { return primitive.field("_value").value; } catch(_) {}
     return undefined;
+}
+
+// Joins with the game's own session command: NetworkSessionManager.Connect
+// builds a ConnectToSessionCommand whose StartGame calls Runner.StartGame with
+// SessionName = the code you typed. No private-room server lookup is done, so the
+// code can be owned by anyone (private, full, expired, banned — it does not
+// matter, the exact code becomes the session name).
+function forceJoinConnect(code: string): boolean {
+    try {
+        const NetworkManagerClass = AssemblyCSharp.class("AnimalCompany.NetworkManager");
+        const nm = NetworkManagerClass.method("get_instance").invoke();
+        if (!nm || nm.isNull?.()) return false;
+        let mgr: any = null;
+        try { mgr = nm.field("_currSessionManager").value; } catch(_) { mgr = null; }
+        if (!mgr || mgr.isNull?.()) return false;
+        let gameModeValue: any = 0;
+        try {
+            const AppClass = AssemblyCSharp.class("AnimalCompany.App");
+            const appState = AppClass.method("get_state").invoke();
+            if (appState && !appState.isNull?.()) {
+                const netSession = appState.method("get_netSession").invoke();
+                if (netSession && !netSession.isNull?.()) {
+                    const gm = forceJoinStatePrimitiveValue(netSession.method("get_gameMode").invoke());
+                    if (gm && gm.field) gameModeValue = gm.field("value__").value;
+                    else if (typeof gm === "number") gameModeValue = gm;
+                }
+            }
+        } catch(_) {}
+        let props: any = null;
+        try {
+            const SessionPropertiesClass = AssemblyCSharp.class("AnimalCompany.SessionProperties");
+            props = SessionPropertiesClass.alloc();
+            try { props.method(".ctor", 0).invoke(); } catch(_) {}
+            try { props.field("friendlyFireEnabled").value = false; } catch(_) {}
+            try { props.field("isPublic").value = false; } catch(_) {}
+            try { props.field("specialEventEnabled").value = false; } catch(_) {}
+        } catch(_) {}
+        // PublicJoinTier.None = -1: plain join by code (no public matchmaking / creation)
+        const cmd = mgr.method("Connect", 4).invoke(Il2Cpp.string(code), gameModeValue, props, -1);
+        if (!cmd || cmd.isNull?.()) return false;
+        let connecting = false;
+        try { connecting = !!mgr.method("get_isConnecting").invoke(); } catch(_) {}
+        if (!connecting) {
+            try {
+                const AppClass = AssemblyCSharp.class("AnimalCompany.App");
+                AppClass.method("ScheduleCommand", 2).invoke(cmd, false);
+            } catch(e) { console.error("[ForceJoin] schedule connect: " + e); }
+        }
+        console.log("[ForceJoin] ConnectToSessionCommand(" + code + ", mode " + gameModeValue + ", PublicJoinTier.None) — connecting=" + connecting);
+        return true;
+    } catch(e) {
+        console.error("[ForceJoin] connect: " + e);
+        return false;
+    }
 }
 
 // Directly sets the game's target room to `code` (the same state the room PC's
