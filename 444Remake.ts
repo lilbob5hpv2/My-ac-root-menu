@@ -1647,7 +1647,7 @@ const VisualEffectAssetTypes: any = {};
 for (const [name, id] of VisualEffectAssetEntries) VisualEffectAssetTypes[name] = id;
 const VFXTypes: any = { ...NetworkVFXTypes, ...VisualEffectAssetTypes };
 const RPEARN_VFX_ENTRY: ClientVfxEntry = { label: "RPEarn", className: "AnimalCompany.VFX.RPEarn" };
-const version = "1.1.0";
+const version = "1.1.1";
 const menuName = "444 Mods"
 
 let menu = null;
