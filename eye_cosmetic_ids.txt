@@ -1,0 +1,64 @@
+# Animal Company — Eye cosmetic IDs (bp_eye_* / BodyPart_Eye)
+# Source: Xera-Games-LLC/Xera-Company-Backend Backend/econ_avatar_items.json (avatar item catalog, 1741 items)
+# The dump_newest.cs code dump has no bp_eye_ IDs — these are server-side catalog data.
+# Format: id | Name
+
+# --- BodyPart_Eye (49) ---
+bp_eye_alieneyes | Alien Eyes
+bp_eye_axolotl | Axolotl Eyes
+bp_eye_bandagehead | Bandaged Head Eye
+bp_eye_bat | Bat Eyes
+bp_eye_buttoneyes | Button Eyes
+bp_eye_capybara | Capybara Eyes
+bp_eye_cat | Cat Eye
+bp_eye_chameleon | Chameleon Eyes
+bp_eye_crab | Crab Eyes
+bp_eye_crocodile | Crocodile Eyes
+bp_eye_demoneyes | Demon Eyes
+bp_eye_duck | Duck Eye
+bp_eye_duck_cyborg | Cyborg Duck Eye
+bp_eye_elephant | Elephant Eyes
+bp_eye_fox | Fox Eyes
+bp_eye_frog | Frog Eye
+bp_eye_frogeyes | Hypnotic Frog Eyes
+bp_eye_germanshep | German Shepherd Eye
+bp_eye_gloweyes | Glowing Eyes
+bp_eye_gloweyes_blue | Monster Blue Eyes
+bp_eye_gloweyes_red | Monster Red Eyes
+bp_eye_goat | Goat Eye
+bp_eye_goldeyes | Coin Eyes
+bp_eye_gorilla | Gorilla Eye
+bp_eye_hearteyes | Heart Eyes
+bp_eye_honeybee | Honeybee Eyes
+bp_eye_kitten | Kitten Eye
+bp_eye_lenseyes | Content Creator Lens Eyes
+bp_eye_lizardeyes | Lizard Eyes
+bp_eye_mechatrex | Mecha T-Rex Eyes
+bp_eye_mole | Mole Eye
+bp_eye_monkey | Monkey Eyes
+bp_eye_ninjaeyes | Ninja Eyes
+bp_eye_penguin | Penguin Eyes
+bp_eye_polarbear | Polar Bear Eye
+bp_eye_pug | Pug Eye
+bp_eye_rabbit | Rabbit Eyes
+bp_eye_raccoon | Raccoon Eyes
+bp_eye_reindeer | Reindeer Eye
+bp_eye_roboeyes | Robot Eyes
+bp_eye_shark | Shark Eyes
+bp_eye_skeletongorilla | Skeleton Gorilla Eye
+bp_eye_skeletonreindeer | Skeleton Reindeer Eyes
+bp_eye_tiger | Tiger Eye
+bp_eye_trex | T-Rex Eyes
+bp_eye_triceratops | Triceratops Eyes
+bp_eye_turkey | Turkey Eye
+bp_eye_turtle | Turtle Eye
+bp_eye_zombiegorilla | Zombie Gorilla Eyes
+
+# --- Eye-named accessories (not BodyPart_Eye, just have "eye" in the name) ---
+acc_fit_face_glasses_eyepatch | Solid Eyepatch
+acc_fit_face_glasses_eyepatch_desert | Desert Ops Eyepatch
+acc_fit_face_glasses_eyepatch_green | Covert Ops Eyepatch
+acc_fit_face_glasses_eyepatch_snow | Arctic Ops Eyepatch
+acc_fit_face_glasses_eyepatch_valentine | Love Bomber Glasses
+acc_fit_face_glasses_spookyeyes | Drooping Eyes Spring Glasses
+acc_head_frogeyes | Frog Eye Headband
