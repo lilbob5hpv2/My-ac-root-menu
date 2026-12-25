@@ -1,64 +1,77 @@
-# Animal Company — Eye cosmetic IDs (bp_eye_* / BodyPart_Eye)
-# Source: Xera-Games-LLC/Xera-Company-Backend Backend/econ_avatar_items.json (avatar item catalog, 1741 items)
+# Animal Company — Eye cosmetic IDs (BodyPart_Eye, all bp_eye_*)
+# Source: Xera-Games-LLC/Xera-Company-Backend — Backend/game-data-prod.zip (prod snapshot) -> econ_avatar_items.json
+# (1913 avatar items, catalog goes up to clientVer 1.75.0). The repo's loose econ_avatar_items.json is older (1741 items) — use this list.
 # The dump_newest.cs code dump has no bp_eye_ IDs — these are server-side catalog data.
-# Format: id | Name
+# Format: id | Name | clientVer added (dash = base item, no version listed)
 
-# --- BodyPart_Eye (49) ---
-bp_eye_alieneyes | Alien Eyes
-bp_eye_axolotl | Axolotl Eyes
-bp_eye_bandagehead | Bandaged Head Eye
-bp_eye_bat | Bat Eyes
-bp_eye_buttoneyes | Button Eyes
-bp_eye_capybara | Capybara Eyes
-bp_eye_cat | Cat Eye
-bp_eye_chameleon | Chameleon Eyes
-bp_eye_crab | Crab Eyes
-bp_eye_crocodile | Crocodile Eyes
-bp_eye_demoneyes | Demon Eyes
-bp_eye_duck | Duck Eye
-bp_eye_duck_cyborg | Cyborg Duck Eye
-bp_eye_elephant | Elephant Eyes
-bp_eye_fox | Fox Eyes
-bp_eye_frog | Frog Eye
-bp_eye_frogeyes | Hypnotic Frog Eyes
-bp_eye_germanshep | German Shepherd Eye
-bp_eye_gloweyes | Glowing Eyes
-bp_eye_gloweyes_blue | Monster Blue Eyes
-bp_eye_gloweyes_red | Monster Red Eyes
-bp_eye_goat | Goat Eye
-bp_eye_goldeyes | Coin Eyes
-bp_eye_gorilla | Gorilla Eye
-bp_eye_hearteyes | Heart Eyes
-bp_eye_honeybee | Honeybee Eyes
-bp_eye_kitten | Kitten Eye
-bp_eye_lenseyes | Content Creator Lens Eyes
-bp_eye_lizardeyes | Lizard Eyes
-bp_eye_mechatrex | Mecha T-Rex Eyes
-bp_eye_mole | Mole Eye
-bp_eye_monkey | Monkey Eyes
-bp_eye_ninjaeyes | Ninja Eyes
-bp_eye_penguin | Penguin Eyes
-bp_eye_polarbear | Polar Bear Eye
-bp_eye_pug | Pug Eye
-bp_eye_rabbit | Rabbit Eyes
-bp_eye_raccoon | Raccoon Eyes
-bp_eye_reindeer | Reindeer Eye
-bp_eye_roboeyes | Robot Eyes
-bp_eye_shark | Shark Eyes
-bp_eye_skeletongorilla | Skeleton Gorilla Eye
-bp_eye_skeletonreindeer | Skeleton Reindeer Eyes
-bp_eye_tiger | Tiger Eye
-bp_eye_trex | T-Rex Eyes
-bp_eye_triceratops | Triceratops Eyes
-bp_eye_turkey | Turkey Eye
-bp_eye_turtle | Turtle Eye
-bp_eye_zombiegorilla | Zombie Gorilla Eyes
+# --- Non-animal eye cosmetics (17) ---
+bp_eye_alieneyes | Alien Eyes | 1.35.0
+bp_eye_bandagehead | Bandaged Head Eye | 1.57.0
+bp_eye_buttoneyes | Button Eyes | 1.29.0
+bp_eye_darkmastereye | Nebula Mage Eye | 1.74.0
+bp_eye_darkmastereye_lava | Darknova Mage Eye | 1.74.0
+bp_eye_demoneyes | Demon Eyes | 1.35.0
+bp_eye_dualmastereyes | Voidlight Eye | 1.74.0
+bp_eye_frogeyes | Hypnotic Frog Eyes | 1.29.0
+bp_eye_gloweyes | Glowing Eyes | 1.29.0
+bp_eye_gloweyes_blue | Monster Blue Eyes | 1.58.0
+bp_eye_gloweyes_red | Monster Red Eyes | 1.58.0
+bp_eye_goldeyes | Coin Eyes | 1.36.1
+bp_eye_hearteyes | Heart Eyes | -
+bp_eye_lenseyes | Content Creator Lens Eyes | -
+bp_eye_lizardeyes | Lizard Eyes | 1.29.0
+bp_eye_ninjaeyes | Ninja Eyes | 1.29.0
+bp_eye_roboeyes | Robot Eyes | 1.29.0
 
-# --- Eye-named accessories (not BodyPart_Eye, just have "eye" in the name) ---
-acc_fit_face_glasses_eyepatch | Solid Eyepatch
-acc_fit_face_glasses_eyepatch_desert | Desert Ops Eyepatch
-acc_fit_face_glasses_eyepatch_green | Covert Ops Eyepatch
-acc_fit_face_glasses_eyepatch_snow | Arctic Ops Eyepatch
-acc_fit_face_glasses_eyepatch_valentine | Love Bomber Glasses
-acc_fit_face_glasses_spookyeyes | Drooping Eyes Spring Glasses
-acc_head_frogeyes | Frog Eye Headband
+# --- Animal eye cosmetics (38) ---
+bp_eye_axolotl | Axolotl Eyes | 1.55.0
+bp_eye_bat | Bat Eyes | 1.41.0
+bp_eye_capybara | Capybara Eyes | 1.37.0
+bp_eye_cat | Cat Eye | -
+bp_eye_chameleon | Chameleon Eyes | -
+bp_eye_crab | Crab Eyes | 1.35.1
+bp_eye_crocodile | Crocodile Eyes | 1.48.0
+bp_eye_cthulhu | Cthulhu Eyes | 1.72.0
+bp_eye_duck | Duck Eye | 1.26.0
+bp_eye_duck_cyborg | Cyborg Duck Eye | 1.26.0
+bp_eye_elephant | Elephant Eyes | 1.59.0
+bp_eye_fox | Fox Eyes | 1.51.0
+bp_eye_frog | Frog Eye | -
+bp_eye_germanshep | German Shepherd Eye | -
+bp_eye_goat | Goat Eye | -
+bp_eye_gorilla | Gorilla Eye | -
+bp_eye_honeybee | Honeybee Eyes | 1.60.2
+bp_eye_kitten | Kitten Eye | -
+bp_eye_mechatrex | Mecha T-Rex Eyes | 1.50.0
+bp_eye_mole | Mole Eye | -
+bp_eye_monkey | Monkey Eyes | 1.67.0
+bp_eye_mouse | Mouse Eyes | 1.75.0
+bp_eye_otter | Otter Eyes | 1.71.0
+bp_eye_penguin | Penguin Eyes | 1.53.0
+bp_eye_polarbear | Polar Bear Eye | -
+bp_eye_pug | Pug Eye | -
+bp_eye_rabbit | Rabbit Eyes | -
+bp_eye_raccoon | Raccoon Eyes | -
+bp_eye_reindeer | Reindeer Eye | -
+bp_eye_shark | Shark Eyes | 1.33.0
+bp_eye_skeletongorilla | Skeleton Gorilla Eye | -
+bp_eye_skeletonreindeer | Skeleton Reindeer Eyes | 1.45.0
+bp_eye_tiger | Tiger Eye | -
+bp_eye_trex | T-Rex Eyes | 1.29.0
+bp_eye_triceratops | Triceratops Eyes | 1.63.0
+bp_eye_turkey | Turkey Eye | -
+bp_eye_turtle | Turtle Eye | -
+bp_eye_zombiegorilla | Zombie Gorilla Eyes | 1.43.0
+
+# --- Eye-named accessories (not BodyPart_Eye, just have "eye" in the name) (11) ---
+acc_fit_face_glasses_eyepatch | Solid Eyepatch | -
+acc_fit_face_glasses_eyepatch_desert | Desert Ops Eyepatch | -
+acc_fit_face_glasses_eyepatch_green | Covert Ops Eyepatch | -
+acc_fit_face_glasses_eyepatch_snow | Arctic Ops Eyepatch | -
+acc_fit_face_glasses_eyepatch_valentine | Love Bomber Glasses | 1.60.0
+acc_fit_face_glasses_spookyeyes | Drooping Eyes Spring Glasses | 1.46.0
+acc_fit_head_djflyeyeshelmet | DJ Larva Helmet | -
+acc_fit_head_djflyeyeshelmet_gray | DJ Grub Helmet | -
+acc_fit_head_djflyeyeshelmet_leaf | DJ Swarm Helmet | -
+acc_fit_head_djflyeyeshelmet_prune | DJ Crysalis Helment | -
+acc_head_frogeyes | Frog Eye Headband | -
